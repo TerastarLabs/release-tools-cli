@@ -1,0 +1,12 @@
+when:
+  - event: [push, pull_request, manual]
+labels:
+  platform: linux/arm64
+steps:
+  - name: release-tests
+    image: python:3.13-bookworm
+    commands:
+      - python3 -m pip install .
+      - release-tools --version
+      - python3 -m unittest discover -s tests -t . -v
+      - for script in release_tools/_runtime/*.sh; do bash -n "$script"; done

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terastar-release-tools"
+version = "0.1.0"
+description = "Versioned CI commands for Apple, Google Play, Firebase, and channel deployments"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["google-auth[requests]>=2.40,<3"]
+
+[project.urls]
+Source = "https://github.com/TerastarLabs/release-tools-cli"
+
+[project.scripts]
+release-tools = "release_tools.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["release_tools"]
+
+[tool.setuptools.package-data]
+release_tools = ["_runtime/*.sh", "_runtime/*.py"]
