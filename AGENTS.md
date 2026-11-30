@@ -1,10 +1,10 @@
 # Repository guidance
 
-Package code lives in `release_tools/`; `_runtime` contains the scripts shipped
-inside each wheel. App repositories invoke the installed CLI and must not fetch
-or patch individual runtime files. Keep credentials and organization-specific
-account records out of this public repository.
+The CLI is TypeScript under `src/` and runs on Bun 1.4.4 or newer. Tests live in
+`test/`. Keep credentials and organization-specific account records out of this
+public repository. App repositories install a versioned package; they must not
+fetch or patch individual runtime files.
 
-Run `python3 -m unittest discover -s tests -t . -v`, check every runtime shell
-script with `bash -n`, build a wheel, and verify its installed console entry point.
-New CI pipelines use Crow.
+Run `bun run typecheck`, `bun test`, and `bun run build`. Pack the npm artifact and
+run `bun scripts/package-smoke.ts <tarball>` before publishing. Runtime SDKs are
+bundled; consumers must not install a separate dependency tree. CI uses Crow.

@@ -1,0 +1,26 @@
+when:
+  - event: [push, pull_request, manual]
+labels:
+  platform: darwin/arm64
+  xcode: "true"
+steps:
+  - name: macos-release-tests
+    image: bash
+    commands:
+      - |
+        set -euo pipefail
+        export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+        if ! command -v bun >/dev/null; then
+          directory="$(mktemp -d /var/tmp/release-tools-bun.XXXXXX)"
+          trap 'rm -rf "$directory"' EXIT
+          curl --fail --silent --show-error --location https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip -o "$directory/bun.zip"
+          printf '%s  %s\n' c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510 "$directory/bun.zip" | shasum -a 256 -c -
+          mkdir -p "$HOME/.local/bin"
+          unzip -q -j -o "$directory/bun.zip" '*/bun' -d "$HOME/.local/bin"
+        fi
+        bun install --frozen-lockfile
+        bun run typecheck
+        bun test
+        mkdir -p artifacts
+        bun pm pack --filename "$PWD/artifacts/release-tools-0.2.0.tgz"
+        bun scripts/package-smoke.ts artifacts/release-tools-0.2.0.tgz

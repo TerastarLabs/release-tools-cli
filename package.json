@@ -1,0 +1,41 @@
+{
+  "name": "@terastarlabs/release-tools",
+  "version": "0.2.0",
+  "description": "Typed release CLI for Alpha/Beta, Apple, Google Play and Firebase",
+  "type": "module",
+  "bin": {
+    "release-tools": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "THIRD_PARTY_NOTICES.txt"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun build src/cli.ts --target=bun --outfile=dist/cli.js",
+    "prepack": "bun run typecheck && bun run build"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TerastarLabs/release-tools-cli.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "0.5.8",
+    "@types/bun": "1.4.5",
+    "@types/plist": "3.0.5",
+    "typescript": "7.0.2",
+    "@googleapis/androidpublisher": "42.3.1",
+    "@googleapis/firebaseappdistribution": "18.0.1",
+    "adm-zip": "0.6.1",
+    "google-auth-library": "11.3.4",
+    "plist": "5.1.2"
+  }
+}

@@ -1,6 +1,3 @@
-__pycache__/
-*.pyc
-build/
+node_modules/
 dist/
-*.egg-info/
-.venv/
+artifacts/
