@@ -20,10 +20,10 @@ or reading its source requires no credentials. It is not currently published to
 the npm registry. The SDKs are bundled at build time from `bun.lock` and are not
 fetched separately when the package is installed.
 
-For CI, each app keeps a standard `.crow/tools/package.json` and `bun.lock` with
+For CI, each app keeps a standard `tools/release/package.json` and `bun.lock` with
 the package URL and resolved integrity hash. Install with
-`bun install --frozen-lockfile --cwd .crow/tools`, then invoke
-`.crow/tools/node_modules/.bin/release-tools`. Updating those manifests and locks
+`bun install --frozen-lockfile --cwd tools/release`, then invoke
+`tools/release/node_modules/.bin/release-tools`. Updating those manifests and locks
 adopts a new release. There are no per-app release downloader scripts.
 
 ## Commands
