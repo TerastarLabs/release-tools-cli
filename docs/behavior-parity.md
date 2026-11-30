@@ -11,7 +11,7 @@ compatible. Development tests use fixtures, not live store uploads.
 | `test_deployment`: labels, main, current SHA, pagination, targets, producer payloads, changed-source guard | `deployment.test.ts` |
 | `test_marketing_version`: boundaries, invalid inputs, archive marketing check, iOS/macOS build settings and temporary key cleanup | `native.test.ts`, `core.test.ts`, package smoke test |
 | `test_play_release`: closed audiences/tracks, provenance, identity, first-app draft handling, no uncertain retry, inspection | `play.test.ts` |
-| `test_play_secrets`: selected credential scope, duplicates/missing values, file permissions and cleanup | `core.test.ts` |
+| Play credential-isolation cases | `core.test.ts` |
 | `test_release`: team/app/groups, readiness, compliance, assignment, retry-safe recovery | `apple.test.ts` |
 | `test_cli`: dispatch, custom config, errors, credential-free validation | `core.test.ts`, package smoke test |
 | `test_firebase`: channel groups, build/distribution ordering, credential cleanup | `firebase.test.ts`, `core.test.ts` |
