@@ -18,6 +18,8 @@ steps:
           mkdir -p "$HOME/.local/bin"
           unzip -q -j -o "$directory/bun.zip" '*/bun' -d "$HOME/.local/bin"
         fi
+        hash -r
+        bun --version
         bun install --frozen-lockfile
         bun run typecheck
         bun test

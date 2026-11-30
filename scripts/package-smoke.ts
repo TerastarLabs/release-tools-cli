@@ -13,6 +13,16 @@ try {
     if (!requests.includes('/release-tools.tgz')) throw new Error('Package was not fetched from the fixture release');
     if (requests.some(path=>path.startsWith('/registry'))) throw new Error('Bundled CLI unexpectedly fetched dependencies');
     console.log('bunx installed and executed the tarball without registry access or credentials');
+
+    const consumer=join(root,'consumer');await mkdir(consumer);
+    await writeFile(join(consumer,'package.json'),JSON.stringify({name:'release-tools-ci',private:true,dependencies:{'@terastarlabs/release-tools':server.url.toString()+'release-tools.tgz'}}));
+    const install=Bun.spawn([process.execPath,'install','--lockfile-only','--cwd',consumer],{env,stdout:'pipe',stderr:'pipe'});
+    const installOutput=await new Response(install.stdout).text(),installError=await new Response(install.stderr).text();
+    if(await install.exited) throw new Error(installOutput+installError);
+    const lock=await readFile(join(consumer,'bun.lock'),'utf8');
+    if(!lock.includes('sha512-')) throw new Error('Consumer lockfile has no archive integrity: '+lock);
+    console.log('Standard Bun consumer lock records the tarball integrity');
+
     const bin=join(root,'bin');await mkdir(bin);await mkdir(join(root,'Pilot.xcodeproj'));
     await writeFile(join(root,'apple.json'),JSON.stringify({name:'Pilot',repository:'org/pilot',platform:'iOS',bundleId:'net.example.pilot',project:'Pilot.xcodeproj',scheme:'Pilot',infoPlist:'Info.plist',prepareCommands:[['release-tools','--version']]}));
     const plist='<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>net.example.pilot</string><key>CFBundleExecutable</key><string>Pilot</string><key>CFBundleVersion</key><string>101</string><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>';
