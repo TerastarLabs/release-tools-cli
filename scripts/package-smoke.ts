@@ -1,6 +1,6 @@
 import {mkdtemp,mkdir,writeFile,readFile,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
-const artifact=resolve(process.argv[2] ?? 'artifacts/release-tools-0.2.0.tgz');
+const artifact=resolve(process.argv[2] ?? 'artifacts/release-tools-0.3.0.tgz');
 const root=await mkdtemp(join(tmpdir(),'release-tools-package-')),requests:string[]=[];
 const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){requests.push(new URL(request.url).pathname);return new URL(request.url).pathname==='/release-tools.tgz'?new Response(Bun.file(artifact)):new Response('registry access forbidden',{status:500});}});
 try {
@@ -9,7 +9,7 @@ try {
     const args=[process.execPath,'x','--bun','--package',server.url.toString()+'release-tools.tgz','release-tools'];
     const child=Bun.spawn([...args,'--version'],{cwd:root,env,stdout:'pipe',stderr:'pipe'});
     const output=await new Response(child.stdout).text(),error=await new Response(child.stderr).text();
-    if (await child.exited || !output.includes('release-tools 0.2.0')) throw new Error(output+error);
+    if (await child.exited || !output.includes('release-tools 0.3.0')) throw new Error(output+error);
     if (!requests.includes('/release-tools.tgz')) throw new Error('Package was not fetched from the fixture release');
     if (requests.some(path=>path.startsWith('/registry'))) throw new Error('Bundled CLI unexpectedly fetched dependencies');
     console.log('bunx installed and executed the tarball without registry access or credentials');
@@ -24,18 +24,18 @@ try {
     console.log('Standard Bun consumer lock records the tarball integrity');
 
     const bin=join(root,'bin');await mkdir(bin);await mkdir(join(root,'Pilot.xcodeproj'));
-    await writeFile(join(root,'apple.json'),JSON.stringify({name:'Pilot',repository:'org/pilot',platform:'iOS',bundleId:'net.example.pilot',project:'Pilot.xcodeproj',scheme:'Pilot',infoPlist:'Info.plist',prepareCommands:[['release-tools','--version']]}));
+    await writeFile(join(root,'app.yaml'),Bun.YAML.stringify({repository:'org/pilot',appStore:{name:'Pilot',bundle:'net.example.pilot',appId:'123'},apple:{platform:'iOS',project:'Pilot.xcodeproj',scheme:'Pilot',infoPlist:'Info.plist',prepareCommands:[['release-tools','--version']]}}));
     const plist='<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>net.example.pilot</string><key>CFBundleExecutable</key><string>Pilot</string><key>CFBundleVersion</key><string>101</string><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>';
     await writeFile(join(root,'Info.plist'),plist);
     await writeFile(join(bin,'git'),'#!/bin/sh\nprintf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n',{mode:0o755});
     await writeFile(join(bin,'dwarfdump'),'#!/bin/sh\nprintf "UUID: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE (arm64)\\n"\n',{mode:0o755});
     await writeFile(join(bin,'xcodebuild'),`#!/usr/bin/env bun\nimport {mkdirSync,writeFileSync,readFileSync} from 'node:fs';import {join} from 'node:path';const args=process.argv.slice(2);const archive=args[args.indexOf('-archivePath')+1];mkdirSync(join(archive,'Products/Applications/Pilot.app'),{recursive:true});mkdirSync(join(archive,'dSYMs/Pilot.app.dSYM'),{recursive:true});writeFileSync(join(archive,'Products/Applications/Pilot.app/Info.plist'),readFileSync('Info.plist'));\n`,{mode:0o755});
-    const check=Bun.spawn([...args,'apple','native-validate','--config','apple.json'],{cwd:root,
+    const check=Bun.spawn([...args,'apple','native-validate'],{cwd:root,
         env:{...env,PATH:bin+':'+env.PATH,CI_COMMIT_SHA:'a'.repeat(40),CI_PIPELINE_NUMBER:'1'},stdout:'pipe',stderr:'pipe'});
     const checked=await new Response(check.stdout).text(),checkError=await new Response(check.stderr).text();
     if (await check.exited) throw new Error(checked+checkError);
     const manifest=JSON.parse(await readFile(join(root,'build/apple-validate/manifest.json'),'utf8'));
-    if (manifest.commit!=='a'.repeat(40) || !checked.includes('release-tools 0.2.0')) throw new Error('Packaged native check or nested CLI preparation failed');
+    if (manifest.commit!=='a'.repeat(40) || !checked.includes('release-tools 0.3.0')) throw new Error('Packaged native check or nested CLI preparation failed');
     console.log('Installed tarball ran credential-free native validation and nested CLI preparation with fixture toolchains');
 
     const locate=Bun.spawn([process.execPath,'x','--package',server.url.toString()+'release-tools.tgz','sh','-c','command -v release-tools'],{cwd:root,env,stdout:'pipe',stderr:'pipe'});
