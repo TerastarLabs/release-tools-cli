@@ -5,14 +5,14 @@ Play closed tracks, and Firebase App Distribution. The versioned npm tarball
 contains the CLI and its bundled runtime SDKs. No Python, wheel, virtualenv, or
 runtime script downloads are required by this CLI.
 
-Requires Bun 1.4.4+. Native operations also require their platform toolchains:
+Requires Bun 1.4.5+. Native operations also require their platform toolchains:
 Xcode on macOS, or an Android SDK runner with Java 21. Product-specific validation
 commands can have additional dependencies declared by the application.
 
 ## Run a pinned release
 
 ```sh
-bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.2.0/release-tools-0.2.0.tgz release-tools --version
+bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.3.0/release-tools-0.3.0.tgz release-tools --version
 ```
 
 The tarball is an npm package hosted on the public GitHub release. Installing it
@@ -49,13 +49,16 @@ checks release-bundle signing with an ephemeral test key.
 ## App configuration and routing
 
 Applications retain their Crow workflows, native projects, and product-specific
-configuration. `apple/app.json` records project, scheme, platform, bundle/store
-identities, tester groups, and preparation commands. Use `apple --config <path>`
-for another config. A preparation command can call `release-tools apple
-simulator-smoke`; the CLI invokes its own installed executable.
-
-`play/app.json` records repository, Android package, closed tracks, and approved
-Google Groups. Google's default `beta` track is open testing and is rejected.
+configuration in root `app.yaml` (`app.yml` is also accepted). Existing catalogue
+fields stay canonical: `appStore.name`, `appStore.bundle`, `appStore.appId`, and
+`playStore.package`. Root `repository` identifies the GitHub repository.
+The `apple` section holds project, scheme, platform, team, tester groups, and
+preparation commands; `play` holds closed tracks and approved Google Groups.
+Use `apple --config <path>` for another config. Explicit legacy JSON configs and
+repositories still using `apple/app.json` or `play/app.json` remain supported.
+A preparation command can call `release-tools apple simulator-smoke`; the CLI
+invokes its own installed executable. Google's default `beta` track is open
+testing and is rejected.
 Google Play and Firebase use their official typed Google API clients. Apple uses
 App Store Connect REST endpoints with ES256 JWT authentication.
 
@@ -121,8 +124,8 @@ bun run typecheck
 bun test
 bun run build
 mkdir -p artifacts
-bun pm pack --filename "$PWD/artifacts/release-tools-0.2.0.tgz"
-bun scripts/package-smoke.ts artifacts/release-tools-0.2.0.tgz
+bun pm pack --filename "$PWD/artifacts/release-tools-0.3.0.tgz"
+bun scripts/package-smoke.ts artifacts/release-tools-0.3.0.tgz
 ```
 
 Tests preserve the Python release's behavioral contract and exercise the official

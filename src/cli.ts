@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 import {dirname,delimiter} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {type Env,readJson,githubEnv,appleEnv,installCleanup} from './core';
+import {type Env,githubEnv,appleEnv,installCleanup} from './core';
+import {appConfig} from './config';
 import {github,apple} from './http';
 import {deploy} from './deployment';
 import {type AppleConfig,inspectApple} from './apple';
@@ -33,15 +34,15 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
     if (command==='deploy') {env=await githubEnv(env);result=await deploy(github(env),env,action as 'alpha'|'beta');}
     else if (command==='android') {if (action==='setup') await androidSetup();else await androidCheck(env);}
     else if (command==='apple') {
-        const config=await readJson<AppleConfig>(parsed.config ?? 'apple/app.json');
-        env.APPLE_CONFIG=parsed.config ?? 'apple/app.json';
+        const config=await appConfig<AppleConfig>('apple',parsed.config);
+        env.APPLE_CONFIG=parsed.config ?? 'app.yaml';
         if (action==='native-validate') result=await nativeValidate(config,env);
         else if (action==='simulator-smoke') await simulatorSmoke(config,env);
         else {env=await appleEnv(env);result=action==='inspect' ? await inspectApple(apple(env),config,env) :
             await appleOperation(action as 'upload'|'recover',config,env,apple(env),github(env));}
     } else {
         env=await githubEnv(env);
-        result=command==='play' ? await playUpload(await readJson<PlayConfig>('play/app.json'),env,github(env)) : await firebaseUpload(env,github(env));
+        result=command==='play' ? await playUpload(await appConfig<PlayConfig>('play'),env,github(env)) : await firebaseUpload(env,github(env));
     }
     if (result) console.log(JSON.stringify(result));
 }

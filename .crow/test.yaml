@@ -4,11 +4,11 @@ labels:
   platform: linux/arm64
 steps:
   - name: release-tests
-    image: oven/bun:1.4.4
+    image: oven/bun:1.4.5
     commands:
       - bun install --frozen-lockfile
       - bun run typecheck
       - bun test
       - mkdir -p artifacts
-      - bun pm pack --filename "$PWD/artifacts/release-tools-0.2.0.tgz"
-      - bun scripts/package-smoke.ts artifacts/release-tools-0.2.0.tgz
+      - bun pm pack --filename "$PWD/artifacts/release-tools-0.3.0.tgz"
+      - bun scripts/package-smoke.ts artifacts/release-tools-0.3.0.tgz

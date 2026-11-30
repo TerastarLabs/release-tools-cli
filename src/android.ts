@@ -22,7 +22,8 @@ export async function androidSetup(exec:Runner=run):Promise<void> {
         await download('https://github.com/bitwarden/sdk-sm/releases/download/bws-v1.0.0/bws-x86_64-unknown-linux-gnu-1.0.0.zip',bws);
         await exec(['unzip','-q','-o',bws,'-d','/usr/local/bin']);
     });
-    await exec(['node','--version']);await exec(['java','-version']);
+    // Bun package runners may put a node shim first on PATH. Verify the binary we installed.
+    await exec(['/usr/local/bin/node','--version']);await exec(['java','-version']);
 }
 export async function androidCheck(env:Env,exec:Runner=run):Promise<void> {
     await exec(['npm','ci','--no-audit','--no-fund'],{env});await exec(['npm','run','build:android'],{env});

@@ -10,11 +10,11 @@ steps:
       - |
         set -euo pipefail
         export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
-        if ! command -v bun >/dev/null || ! bun -e 'process.exit(Bun.semver.satisfies(Bun.version, ">=1.4.4") ? 0 : 1)'; then
+        if ! command -v bun >/dev/null || ! bun -e 'process.exit(Bun.semver.satisfies(Bun.version, ">=1.4.5") ? 0 : 1)'; then
           directory="$(mktemp -d /var/tmp/release-tools-bun.XXXXXX)"
           trap 'rm -rf "$directory"' EXIT
-          curl --fail --silent --show-error --location https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip -o "$directory/bun.zip"
-          printf '%s  %s\n' c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510 "$directory/bun.zip" | shasum -a 256 -c -
+          curl --fail --silent --show-error --location https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip -o "$directory/bun.zip"
+          printf '%s  %s\n' b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 "$directory/bun.zip" | shasum -a 256 -c -
           mkdir -p "$HOME/.local/bin"
           unzip -q -j -o "$directory/bun.zip" '*/bun' -d "$HOME/.local/bin"
         fi
@@ -24,5 +24,5 @@ steps:
         bun run typecheck
         bun test
         mkdir -p artifacts
-        bun pm pack --filename "$PWD/artifacts/release-tools-0.2.0.tgz"
-        bun scripts/package-smoke.ts artifacts/release-tools-0.2.0.tgz
+        bun pm pack --filename "$PWD/artifacts/release-tools-0.3.0.tgz"
+        bun scripts/package-smoke.ts artifacts/release-tools-0.3.0.tgz

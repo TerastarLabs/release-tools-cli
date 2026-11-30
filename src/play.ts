@@ -54,7 +54,7 @@ export async function publishPlay(api:PlayApi,config:PlayConfig,channel:'Alpha'|
     if (!/^[1-9][0-9]*$/.test(number) || Number(number)>2100000000) throw new Error('Invalid version code');
     const track=config.tracks[channel],expected=[...new Set(config.googleGroups?.[channel] ?? [])].sort();
     if (!expected.length || expected.some(value=>!/^\S+@[^\s,@/]+\.[^\s,@/]+$/.test(value) || /[,/]/.test(value)))
-        throw new Error('Configure approved Google Group addresses in play/app.json');
+        throw new Error('Configure approved Google Group addresses in app.yaml under play.googleGroups');
     const digest=hash(await readFile(bundle)),pkg=config.package;
     await check();const edit=await api.edit(pkg);
     const current=await api.track(pkg,edit,track);
