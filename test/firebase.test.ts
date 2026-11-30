@@ -1,0 +1,21 @@
+import {describe,test,expect} from 'bun:test';
+import {type FirebaseApi,publishFirebase,firebaseApp} from '../src/firebase';
+import {type Json} from '../src/core';
+const appId='1:123:android:abc',app=firebaseApp(appId);
+class Firebase implements FirebaseApi {
+    calls:string[]=[];group:string[]=[];pending=false;wrong=false;error=false;
+    async upload(){this.calls.push('upload');return this.pending?{done:false,name:app+'/releases/-/operations/op'}:this.result();}
+    result():Json {return this.error?{done:true,error:{code:400,message:'invalid binary'}}:{done:true,response:{release:{name:(this.wrong?'projects/999/apps/wrong':app)+'/releases/release'}}};}
+    async operation(){this.calls.push('poll');return this.result();}
+    async notes(){this.calls.push('notes');}
+    async distribute(_name:string,groups:string[]){this.calls.push('distribute');this.group=groups;}
+}
+describe('Firebase typed distribution',()=>{
+    for (const [channel,group] of [['Alpha','alpha'],['Beta','beta']] as const) test(channel+' reaches only its tester group',async()=>{const api=new Firebase();await publishFirebase(api,appId,'app.apk',channel,'notes',async()=>{},async()=>{});expect(api.group).toEqual([group]);});
+    test('pending upload is polled',async()=>{const api=new Firebase();api.pending=true;await publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{},async()=>{});expect(api.calls).toContain('poll');});
+    test('changed source stops before upload',async()=>{const api=new Firebase();await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{throw new Error('candidate changed');})).rejects.toThrow('changed');expect(api.calls).toEqual([]);});
+    test('changed source after processing prevents distribution',async()=>{const api=new Firebase();let count=0;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{if (++count===2)throw new Error('candidate changed');})).rejects.toThrow();expect(api.calls).not.toContain('distribute');});
+    test('wrong returned app identity is rejected',async()=>{const api=new Firebase();api.wrong=true;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{})).rejects.toThrow('identity');});
+    test('invalid binary is never distributed',async()=>{const api=new Firebase();api.error=true;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{})).rejects.toThrow('invalid binary');expect(api.calls).not.toContain('distribute');});
+    test('invalid app ID cannot reach an API',async()=>{const api=new Firebase();await expect(publishFirebase(api,'fixture','app.apk','Alpha','notes',async()=>{})).rejects.toThrow('Android Firebase');expect(api.calls).toEqual([]);});
+});

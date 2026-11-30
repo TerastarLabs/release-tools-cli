@@ -1,26 +1,30 @@
 # Release Tools CLI
 
-A versioned CLI for Alpha/Beta deployments, TestFlight, Google Play closed tracks,
-and Firebase App Distribution. Each installation contains the complete runtime;
-commands never fetch or patch another copy of the release scripts.
+A TypeScript CLI running on Bun for Alpha/Beta deployments, TestFlight, Google
+Play closed tracks, and Firebase App Distribution. The versioned npm tarball
+contains the CLI and its bundled runtime SDKs. No Python, wheel, virtualenv, or
+runtime script downloads are required by this CLI.
 
-Requires Python 3.10+. Native operations also require their platform toolchains:
-Xcode on macOS, or an Android SDK runner with Java 21 for Android builds.
+Requires Bun 1.4.4+. Native operations also require their platform toolchains:
+Xcode on macOS, or an Android SDK runner with Java 21. Product-specific validation
+commands can have additional dependencies declared by the application.
 
-## Install
-
-Install a release wheel with pip or another Python package manager. The public
-source and release artifacts require no GitHub token.
+## Run a pinned release
 
 ```sh
-python3 -m venv .release-tools
-.release-tools/bin/pip install -r requirements-release.txt
-.release-tools/bin/release-tools --version
+bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.2.0/release-tools-0.2.0.tgz release-tools --version
 ```
 
-Each application's `requirements-release.txt` pins the public wheel URL and its
-SHA-256 hash. Dependencies are installed by the package manager. Keep the virtual
-environment out of git. Upgrade the requirements pin to adopt a new CLI release.
+The tarball is an npm package hosted on the public GitHub release. Installing it
+or reading its source requires no credentials. It is not currently published to
+the npm registry. The SDKs are bundled at build time from `bun.lock` and are not
+fetched separately when the package is installed.
+
+For CI, each app keeps a standard `tools/release/package.json` and `bun.lock` with
+the package URL and resolved integrity hash. Install with
+`bun install --frozen-lockfile --cwd tools/release`, then invoke
+`tools/release/node_modules/.bin/release-tools`. Updating those manifests and locks
+adopts a new release. There are no per-app release downloader scripts.
 
 ## Commands
 
@@ -38,93 +42,93 @@ release-tools android setup
 release-tools android check
 ```
 
-`android setup` prepares an existing Linux SDK runner with Node and the Bitwarden
-CLI. It requires root access and downloads those external tools; other commands
-use the runtime already installed in this package. `android check` builds a debug
-APK and verifies release-bundle signing with an ephemeral test key.
+`android setup` prepares an existing Linux x64 SDK runner with Node and the
+Bitwarden CLI. It requires root access. `android check` builds a debug APK and
+checks release-bundle signing with an ephemeral test key.
 
-## App configuration
+## App configuration and routing
 
 Applications retain their Crow workflows, native projects, and product-specific
-configuration. `apple/app.json` records the project, scheme, platform, bundle and
-store identities, groups, and preparation commands. Use `apple --config` to select
-a different path. `play/app.json` records the repository, Android package, two
-closed track names, and approved Google Groups. Google Play's default `beta`
-track is open testing and is deliberately rejected as a closed Beta track.
+configuration. `apple/app.json` records project, scheme, platform, bundle/store
+identities, tester groups, and preparation commands. Use `apple --config <path>`
+for another config. A preparation command can call `release-tools apple
+simulator-smoke`; the CLI invokes its own installed executable.
 
-A preparation command can call `release-tools apple simulator-smoke`; there is
-no generated tools directory or source patching step.
+`play/app.json` records repository, Android package, closed tracks, and approved
+Google Groups. Google's default `beta` track is open testing and is rejected.
+Google Play and Firebase use their official typed Google API clients. Apple uses
+App Store Connect REST endpoints with ES256 JWT authentication.
 
-## Deployment contract
+`deploy alpha` selects the exact current head of an open same-repository PR
+carrying the exact `alpha` label. `deploy beta` selects current main on a push
+only when no open PR carries `alpha`, including drafts and forks. Removing the
+last label does not release Beta until another main push. Upload workflows
+consume `deployment` events for environments `alpha` and `beta`; configure the
+Crow webhook accordingly.
 
-`deploy alpha` creates a GitHub `alpha` deployment for the exact current head of
-an open same-repository PR carrying the exact `alpha` label. Label changes and
-updates to that PR can trigger it. `deploy beta` creates a `beta` deployment on a
-push to current main only when no open PR carries `alpha`, including drafts and
-fork PRs. Removing the last label does not release Beta until another main push.
-
-The workflows consume `deployment` events for environments `alpha` and `beta`.
-GitHub deployments pin an immutable SHA, disable auto-merge, and do not wait for
-status contexts. The repository's Crow webhook must subscribe to deployments.
-All upload paths query the same live selector again before distribution; label
-changes and stale source heads invalidate a queued candidate. GitHub and the
-stores cannot make the label check and publication atomic.
+Deployment requests pin a SHA, disable auto-merge, and do not wait for status
+contexts. Every upload path rechecks the live source before distribution. Label
+changes and stale heads invalidate queued candidates. The source check and store
+publication cannot be made atomic across services.
 
 ## Credentials
 
-Installing and reading the public package need no credentials. Release operations
-still require credentials for the application's private source and target stores.
+Package installation and source reading are anonymous. Runtime source/store
+operations still require application credentials:
 
-- GitHub: `GH_TOKEN`, or `bws_access_token` exposed as `BWS_ACCESS_TOKEN` to load
-  `GH_TOKEN_<OWNER>` (uppercased, punctuation replaced with underscores) or
-  `GH_TOKEN` from Bitwarden. Deployment producers need deployments write and
-  source/PR read permissions.
+- GitHub: `GH_TOKEN`, or Bitwarden through `BWS_ACCESS_TOKEN`. The CLI selects
+  `GH_TOKEN_<OWNER>` (uppercase, punctuation replaced with underscores), then
+  `GH_TOKEN`. Deployment producers require source/PR read and deployments write.
 - Apple: Bitwarden supplies `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and
-  `ASC_PRIVATE_KEY`. The configured identities and tester groups are checked
-  before upload. Native validation and simulator-smoke commands load no secrets.
-- Google Play: Bitwarden supplies `PLAY_PUBLISHER_JSON`,
+  `ASC_PRIVATE_KEY`. Native validation and simulator-smoke do not load secrets.
+- Google Play: Bitwarden supplies `PLAY_PUBLISHER_JSON` (service-account JSON),
   `PLAY_<APP_REPOSITORY_NAME>_KEYSTORE` (base64), and
-  `PLAY_<APP_REPOSITORY_NAME>_PASSWORD`; the upload alias is `upload`.
-- Firebase: `FIREBASE_APP_ID`, `FIREBASE_SERVICE_ACCOUNT` (JSON), and
-  `ANDROID_DEBUG_KEYSTORE_BASE64`. Use a persistent debug keystore with alias
-  `androiddebugkey` and password `android` for installable tester updates. Create
-  Firebase group aliases `alpha` and `beta` and grant the service account Firebase
-  App Distribution Admin access.
+  `PLAY_<APP_REPOSITORY_NAME>_PASSWORD`. Upload key alias is `upload`.
+- Firebase: `FIREBASE_APP_ID`, `FIREBASE_SERVICE_ACCOUNT` (service-account JSON),
+  and `ANDROID_DEBUG_KEYSTORE_BASE64`. Use a persistent debug keystore with alias
+  `androiddebugkey` and password `android` for tester updates. Provision group
+  aliases `alpha` and `beta` and Firebase App Distribution Admin permission.
 
-Temporary credential files are removed on exit. Never put credentials in app
-configuration, requirements files, release assets, or build artifacts.
+Service-account authentication stays in memory. Temporary signing keys are
+private and removed on normal completion, errors, and handled termination.
+Never commit credentials or include them in release/build artifacts.
 
-## Versions, archives, and recovery
+## Versions, provenance, and recovery
 
-Apple's build number is the Crow pipeline number plus 100. The marketing version
-keeps the numeric major from the Xcode project and uses
-`<major>.<build // 1000>.<build % 1000>`: build `1001` on major `1` is
-`1.1.1 (1001)`. Both iOS and macOS archives receive the calculated version.
-Verification checks source SHA, bundle/build/marketing identity, and UUID-matched
-symbols before export. Existing uploads retain their original versions.
+Apple's build number is the Crow pipeline number plus 100. Marketing versions
+use the Xcode project major and `<major>.<build // 1000>.<build % 1000>`: build
+`1001` on major `1` is `1.1.1 (1001)`. The full build number still identifies
+uploads and tester assignments. Archive verification checks SHA, bundle/build/
+marketing identity, and UUID-matched symbols before export.
 
-Apple archives and manifests are retained under
-`~/crow-artifacts/apple/<repository>/<build>/`; numeric build directories older
-than 120 days are pruned, and insufficient space stops upload. `apple recover`
-uses `DISTRIBUTE_BUILD` and the retained manifest to assign an accepted upload;
-it never builds or uploads another archive. For recovery on another Mac, move
-the retained artifacts from the original runner first.
+Apple manifests and archives are retained under
+`~/crow-artifacts/apple/<repository>/<build>/` (or `APPLE_DIAGNOSTICS_ROOT`).
+Numeric directories older than 120 days are pruned; insufficient free space
+stops upload. `apple recover` uses `DISTRIBUTE_BUILD` and its retained manifest;
+it never builds or reuploads. Existing uploads keep their original versions.
 
-Play and Firebase version codes use the Crow pipeline number plus 1000. Play
-verifies bundle identity, packaged web bytes, configured audiences, source, and
-hash before committing an edit. Firebase distributes a signed debug APK to the
-selected tester group. Store uploads remain independent of each other.
+Play/Firebase version codes use the Crow pipeline number plus 1000. Play checks
+package, bundled web bytes, hash, source, closed track, and approved audiences.
+An ambiguous commit is never automatically retried. Firebase uploads a tester
+APK, polls processing, checks returned app identity, and distributes only to the
+selected group. Store uploads remain independent.
 
 ## Development
 
 ```sh
-python3 -m unittest discover -s tests -t . -v
-for script in release_tools/_runtime/*.sh; do bash -n "$script"; done
-python3 -m pip wheel --no-deps . --wheel-dir dist
+bun install --frozen-lockfile
+bun run typecheck
+bun test
+bun run build
+mkdir -p artifacts
+bun pm pack --filename "$PWD/artifacts/release-tools-0.2.0.tgz"
+bun scripts/package-smoke.ts artifacts/release-tools-0.2.0.tgz
 ```
 
-Tests cover live routing, API boundaries, credential isolation, version boundaries,
-archive checks, recovery, and mocked native uploads. Full native builds and store
-uploads require the external toolchains and provisioned app credentials. CI runs
-on Crow. Internal account audits and rollout history are kept separately from
-this public source repository.
+Tests preserve the Python release's behavioral contract and exercise the official
+SDKs under Bun against local HTTP fixtures, including signing, streamed upload
+bytes, audience restrictions, retry boundaries, archive attribution, recovery,
+and credential cleanup. Package smoke tests run outside the source tree without
+registry access or credentials. Real store uploads require provisioned accounts
+and native toolchains. Internal rollout/account history remains private in the
+legacy repository. Earlier release artifacts remain available at their tags.
