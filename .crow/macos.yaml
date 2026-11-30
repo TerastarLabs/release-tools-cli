@@ -10,7 +10,7 @@ steps:
       - |
         set -euo pipefail
         export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
-        if ! command -v bun >/dev/null; then
+        if ! command -v bun >/dev/null || ! bun -e 'process.exit(Bun.semver.satisfies(Bun.version, ">=1.4.4") ? 0 : 1)'; then
           directory="$(mktemp -d /var/tmp/release-tools-bun.XXXXXX)"
           trap 'rm -rf "$directory"' EXIT
           curl --fail --silent --show-error --location https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip -o "$directory/bun.zip"
