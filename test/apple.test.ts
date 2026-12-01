@@ -14,17 +14,30 @@ describe('Apple API and distribution',()=>{
     test('rejects pagination cycles',async()=>{const api=new RestApi('https://api.example/v1/',()=> 'token');api.request=async()=>({data:[],links:{next:'page'}});await expect(api.all('page')).rejects.toThrow('cycle');});
     test('GET retries transient errors',async()=>{let calls=0;const api=new RestApi('https://api.example/v1/',()=> 'token',(async()=>++calls<3?new Response('',{status:503}):Response.json({ok:true})),noPause);expect(await api.request('GET','apps')).toEqual({ok:true});expect(calls).toBe(3);});
     test('uncertain POST is never retried',async()=>{let calls=0;const api=new RestApi('https://api.example/v1/',()=> 'token',(async()=>{calls++;return new Response('',{status:503});}),noPause);await expect(api.request('POST','apps',{})).rejects.toThrow();expect(calls).toBe(1);});
-    test('wrong Apple team is rejected',async()=>{await expect(preflight(new Apple(),new Github(),config,{...env,APPLE_TEAM_ID:'wrong'})).rejects.toThrow('team');});
-    test('wrong live app identity is rejected',async()=>{const api=new Apple();api.app='999';await expect(appId(api,config,env)).rejects.toThrow('identity');});
-    test('external group cannot masquerade as internal',async()=>{const api=new Apple();api.internal=false;await expect(groupId(api,'123',config,env)).rejects.toThrow('group type');});
-    test('automatic distribution is rejected',async()=>{const api=new Apple();api.automatic=true;await expect(groupId(api,'123',config,env)).rejects.toThrow('automatic');});
-    test('inspection performs no writes',async()=>{const api=new Apple();expect((await inspectApple(api,config,env)).appId).toBe('123');expect(api.writes).toEqual([]);});
+    test('external group lookup requires exactly one external Testers group',async()=>{
+        const api=new Apple();
+        const group={id:'external',attributes:{name:'Testers',isInternalGroup:false}};
+        for (const groups of [[],[group,group],[{...group,attributes:{name:'Other',isInternalGroup:false}}],[{...group,attributes:{name:'Testers',isInternalGroup:true}}]]) {
+            api.all=async()=>groups;
+            await expect(groupId(api,'123',env,true)).rejects.toThrow();
+        }
+        api.all=async()=>[group];
+        expect(await groupId(api,'123',env,true)).toBe('external');
+    });
+    test('wrong live app identity is rejected',async()=>{const api=new Apple();api.app='999';await expect(appId(api,config)).rejects.toThrow('identity');});
+    test('external group cannot masquerade as internal',async()=>{const api=new Apple();api.internal=false;await expect(groupId(api,'123',env)).rejects.toThrow('group type');});
+    test('automatic distribution is rejected',async()=>{const api=new Apple();api.automatic=true;await expect(groupId(api,'123',env)).rejects.toThrow('automatic');});
+    test('inspection performs no writes',async()=>{const api=new Apple();expect((await inspectApple(api,config)).appId).toBe('123');expect(api.writes).toEqual([]);});
     test('recovery of assigned build does not assign twice',async()=>{const api=new Apple();api.assigned=true;await distributeApple(api,new Github(),config,env,noPause);expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds'))).toHaveLength(0);});
     test('processed build is assigned to configured group',async()=>{const api=new Apple();const result=await distributeApple(api,new Github(),config,env,noPause);expect(result.assigned).toBe(true);expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds'))).toHaveLength(1);});
     test('compliance failure never manufactures an answer',async()=>{const api=new Apple();api.ready=false;await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('export compliance');expect(api.writes).toEqual([]);});
     test('rejected upload is not distributed',async()=>{const api=new Apple();api.processing='INVALID';await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('rejected');expect(api.writes).toEqual([]);});
     test('group propagation 404 is retried with fresh guard',async()=>{const api=new Apple(),original=api.request.bind(api);let writes=0;api.request=async(method,path,body)=>{if (path.endsWith('/relationships/builds') && writes++===0) throw new HttpError(404,'not propagated');return original(method,path,body);};await distributeApple(api,new Github(),config,env,noPause);expect(writes).toBe(2);});
     test('group auth failure is never retried',async()=>{const api=new Apple(),original=api.request.bind(api);let writes=0;api.request=async(method,path,body)=>{if (path.endsWith('/relationships/builds')) {writes++;throw new HttpError(403,'forbidden');}return original(method,path,body);};await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('forbidden');expect(writes).toBe(1);});
-    test('notes extract requested test section',()=>{const text=testingNotes({title:'Try it',body:'## What to test\r\n<!-- hint -->\nPress button.\n## Details\nOther'},config,{...env,PR_NUMBER:'7'});expect(text).toContain('Press button.');expect(text).not.toContain('Other');expect(text).not.toContain('hint');});
-    test('notes fall back to app testing guidance',()=>{expect(testingNotes(undefined,config,env)).toContain('Try it');});
+    test('notes extract requested test section',()=>{const text=testingNotes({title:'Try it',body:'## What to test\r\n<!-- hint -->\nPress button.\n## Details\nOther'});expect(text).toContain('Press button.');expect(text).not.toContain('Other');expect(text).not.toContain('hint');});
+    test('notes use a descriptive title or the exact fallback',()=>{
+        expect(testingNotes({title:'Fix muted coin audio',body:'## What to test\n<!-- hint -->'})).toBe('Fix muted coin audio');
+        for (const pull of [undefined,{title:'chore: bump tools'},{title:'',body:'## What to test\n<!-- hint -->'}])
+            expect(testingNotes(pull)).toBe('This update includes bug fixes and performance improvements.');
+    });
 });

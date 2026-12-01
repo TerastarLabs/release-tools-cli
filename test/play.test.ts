@@ -3,7 +3,7 @@ import {mkdtemp,writeFile,readFile,mkdir,rm} from 'node:fs/promises';import {tmp
 import {createHash} from 'node:crypto';import AdmZip from 'adm-zip';
 import {type Json} from '../src/core';
 import {type PlayApi,type PlayConfig,PlayError,checkPlayConfig,publishPlay,inspectPlay,verifyBundle,decodeBase64} from '../src/play';
-const config:PlayConfig={repository:'org/game',package:'net.example.game',tracks:{Alpha:'alpha',Beta:'closed-beta'},googleGroups:{Alpha:['alpha@example.com'],Beta:['beta@example.com']}};
+const config:PlayConfig={package:'net.example.game',tracks:{Alpha:'alpha',Beta:'closed-beta'},googleGroups:{Alpha:['alpha@example.com'],Beta:['beta@example.com']}};
 class Play implements PlayApi {
     calls:string[]=[];audience=['alpha@example.com'];newer=false;prior:Json[]=[];bundleVersion=123;bundleHash='';failValidation:Error|undefined;failCommit=false;
     payloads:Json[]=[];
