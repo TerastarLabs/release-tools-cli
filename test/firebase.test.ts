@@ -1,5 +1,5 @@
 import {describe,test,expect} from 'bun:test';
-import {type FirebaseApi,publishFirebase,firebaseApp} from '../src/firebase';
+import {type FirebaseApi,publishFirebase,firebaseApp,verifyFirebaseTarget} from '../src/firebase';
 import {type Json} from '../src/core';
 const appId='1:123:android:abc',app=firebaseApp(appId);
 class Firebase implements FirebaseApi {
@@ -18,4 +18,15 @@ describe('Firebase typed distribution',()=>{
     test('wrong returned app identity is rejected',async()=>{const api=new Firebase();api.wrong=true;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{})).rejects.toThrow('identity');});
     test('invalid binary is never distributed',async()=>{const api=new Firebase();api.error=true;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{})).rejects.toThrow('invalid binary');expect(api.calls).not.toContain('distribute');});
     test('invalid app ID cannot reach an API',async()=>{const api=new Firebase();await expect(publishFirebase(api,'fixture','app.apk','Alpha','notes',async()=>{})).rejects.toThrow('Android Firebase');expect(api.calls).toEqual([]);});
+});
+
+test('configured Firebase project and Android registration must agree before build', async () => {
+    const target = {projectId: 'example-project', appId};
+    await verifyFirebaseTarget(target, async url => {
+        expect(new URL(url).pathname).toBe('/v1beta1/projects/example-project/androidApps/1%3A123%3Aandroid%3Aabc');
+        return target;
+    });
+    for (const wrong of [{...target, projectId: 'other-project'}, {...target, appId: '1:123:android:def'}]) {
+        await expect(verifyFirebaseTarget(target, async () => wrong)).rejects.toThrow('does not match');
+    }
 });

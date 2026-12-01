@@ -12,7 +12,7 @@ commands can have additional dependencies declared by the application.
 ## Run a pinned release
 
 ```sh
-bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.3.0/release-tools-0.3.0.tgz release-tools --version
+bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.4.0/release-tools-0.4.0.tgz release-tools --version
 ```
 
 The tarball is an npm package hosted on the public GitHub release. Installing it
@@ -54,6 +54,11 @@ fields stay canonical: `appStore.name`, `appStore.bundle`, `appStore.appId`, and
 `playStore.package`. Root `repository` identifies the GitHub repository.
 The `apple` section holds project, scheme, platform, team, tester groups, and
 preparation commands; `play` holds closed tracks and approved Google Groups.
+The Firebase uploader reads `firebase.projectId` (Firebase project ID) and
+`firebase.appId` (Firebase App ID for the Android registration). It looks up
+the registration in that project before building the APK. Set both fields when
+upgrading from 0.3, which read the app ID from the environment.
+
 Use `apple --config <path>` for another config. Explicit legacy JSON configs and
 repositories still using `apple/app.json` or `play/app.json` remain supported.
 A preparation command can call `release-tools apple simulator-smoke`; the CLI
@@ -87,7 +92,7 @@ operations still require application credentials:
 - Google Play: Bitwarden supplies `PLAY_PUBLISHER_JSON` (service-account JSON),
   `PLAY_<APP_REPOSITORY_NAME>_KEYSTORE` (base64), and
   `PLAY_<APP_REPOSITORY_NAME>_PASSWORD`. Upload key alias is `upload`.
-- Firebase: `FIREBASE_APP_ID`, `FIREBASE_SERVICE_ACCOUNT` (service-account JSON),
+- Firebase: `FIREBASE_SERVICE_ACCOUNT` (service-account JSON),
   and `ANDROID_DEBUG_KEYSTORE_BASE64`. Use a persistent debug keystore with alias
   `androiddebugkey` and password `android` for tester updates. Provision group
   aliases `alpha` and `beta` and Firebase App Distribution Admin permission.
@@ -124,8 +129,8 @@ bun run typecheck
 bun test
 bun run build
 mkdir -p artifacts
-bun pm pack --filename "$PWD/artifacts/release-tools-0.3.0.tgz"
-bun scripts/package-smoke.ts artifacts/release-tools-0.3.0.tgz
+bun pm pack --filename "$PWD/artifacts/release-tools-0.4.0.tgz"
+bun scripts/package-smoke.ts artifacts/release-tools-0.4.0.tgz
 ```
 
 Tests preserve the Python release's behavioral contract and exercise the official

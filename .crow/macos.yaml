@@ -24,5 +24,5 @@ steps:
         bun run typecheck
         bun test
         mkdir -p artifacts
-        bun pm pack --filename "$PWD/artifacts/release-tools-0.3.0.tgz"
-        bun scripts/package-smoke.ts artifacts/release-tools-0.3.0.tgz
+        bun pm pack --filename "$PWD/artifacts/release-tools-0.4.0.tgz"
+        bun scripts/package-smoke.ts artifacts/release-tools-0.4.0.tgz
