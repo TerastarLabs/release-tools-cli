@@ -9,10 +9,6 @@
   "files": [
     "dist",
     "README.md",
-    "BUILDING.md",
-    "OPERATIONS.md",
-    "specs/design.md",
-    "docs/behavior-parity.md",
     "THIRD_PARTY_NOTICES.txt"
   ],
   "scripts": {
