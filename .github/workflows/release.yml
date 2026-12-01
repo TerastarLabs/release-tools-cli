@@ -48,10 +48,10 @@ jobs:
           fi
           echo "Waiting for a main commit with two successful Crow push checks."
           [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
         if: steps.gate.outputs.ready == 'true'
         with:
-          bun-version: 1.4.5
+          node-version: 22.23.4
       - name: Publish verified package
         if: steps.gate.outputs.ready == 'true'
         run: bash scripts/publish-release.sh

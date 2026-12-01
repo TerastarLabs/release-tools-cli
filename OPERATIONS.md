@@ -1,8 +1,8 @@
 # Release operator guide
 
-For CI, each app keeps a standard `tools/release/package.json` and `bun.lock` with
+For CI, each app keeps a standard `tools/release/package.json` and `package-lock.json` with
 the package URL and resolved integrity hash. Install with
-`bun install --frozen-lockfile --cwd tools/release`, then invoke
+`npm ci --prefix tools/release`, then invoke
 `tools/release/node_modules/.bin/release-tools`. Updating those manifests and locks
 adopts a new release. There are no per-app release downloader scripts.
 
@@ -16,15 +16,9 @@ release-tools apple verify --archive build/App.xcarchive
 release-tools apple upload --archive build/App.xcarchive
 release-tools apple recover
 release-tools apple inspect
-release-tools play upload
-release-tools firebase upload
-release-tools android setup
-release-tools android check
+release-tools play upload --artifact build/game.aab
+release-tools firebase upload --artifact build/game.apk
 ```
-
-`android setup` prepares an existing Linux x64 SDK runner with Node and the
-Bitwarden CLI. It requires root access. `android check` builds a debug APK and
-checks release-bundle signing with an ephemeral test key.
 
 ## App configuration and routing
 
@@ -40,7 +34,7 @@ pipeline build number, bundle identity and checked-out SHA before accepting it.
 The `play` section holds closed tracks and approved Google Groups.
 The Firebase uploader reads `firebase.projectId` (Firebase project ID) and
 `firebase.appId` (Firebase App ID for the Android registration). It looks up
-the registration in that project before building the APK. Set both fields when
+the registration in that project before upload. Set both fields when
 upgrading from 0.3, which read the app ID from the environment.
 
 Use `apple inspect --config <path>` for another config. Explicit legacy JSON configs and
@@ -67,25 +61,16 @@ publication cannot be made atomic across services.
 
 ## Credentials
 
-Package installation and source reading are anonymous. Runtime source/store
-operations still require application credentials:
+The caller supplies environment variables for the selected command. For example, an app using Bitwarden can invoke its secret client in CI and pass the selected values to the upload process.
 
-- GitHub: `GH_TOKEN`, or Bitwarden through `BWS_ACCESS_TOKEN`. The CLI selects
-  `GH_TOKEN_<OWNER>` (uppercase, punctuation replaced with underscores), then
-  `GH_TOKEN`. Deployment producers require source/PR read and deployments write.
-- Apple: Bitwarden supplies `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and
-  `ASC_PRIVATE_KEY`. Archive verification and version calculation do not load secrets.
-- Google Play: Bitwarden supplies `PLAY_PUBLISHER_JSON` (service-account JSON),
-  `PLAY_<APP_REPOSITORY_NAME>_KEYSTORE` (base64), and
-  `PLAY_<APP_REPOSITORY_NAME>_PASSWORD`. Upload key alias is `upload`.
-- Firebase: `FIREBASE_SERVICE_ACCOUNT` (service-account JSON),
-  and `ANDROID_DEBUG_KEYSTORE_BASE64`. Use a persistent debug keystore with alias
-  `androiddebugkey` and password `android` for tester updates. Provision group
-  aliases `alpha` and `beta` and Firebase App Distribution Admin permission.
+| Operation | Environment |
+| --- | --- |
+| GitHub deployment selection and creation | `GH_TOKEN` with contents and pull request read, plus deployments write for creation |
+| TestFlight upload and recovery | `GH_TOKEN`, `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` |
+| Google Play upload | `GH_TOKEN`, `PLAY_PUBLISHER_JSON`, `VERSION_CODE` matching the supplied signed AAB |
+| Firebase upload | `GH_TOKEN`, `FIREBASE_SERVICE_ACCOUNT` with App Distribution Admin access |
 
-Service-account authentication stays in memory. Temporary signing keys are
-private and removed on normal completion, errors, and handled termination.
-Never commit credentials or include them in release/build artifacts.
+Signing keystores belong to the Android build step. A Firebase deployment needs the corresponding `alpha` or `beta` tester group provisioned in the target project.
 
 ## Versions, provenance, and recovery
 
@@ -101,8 +86,8 @@ Numeric directories older than 120 days are pruned; insufficient free space
 stops upload. `apple recover` uses `DISTRIBUTE_BUILD` and its retained manifest;
 it never builds or reuploads. Existing uploads keep their original versions.
 
-Play/Firebase version codes use the Crow pipeline number plus 1000. Play checks
-package, bundled web bytes, hash, source, closed track, and approved audiences.
+The app stamps its Android version code before signing. Play checks the returned
+version code and bundle digest, source, closed track, and approved audiences.
 An ambiguous commit is never automatically retried. Firebase uploads a tester
 APK, polls processing, checks returned app identity, and distributes only to the
 selected group. Store uploads remain independent.

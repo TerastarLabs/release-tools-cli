@@ -1,4 +1,4 @@
-import {describe,test,expect} from 'bun:test';
+import {describe,test,expect} from 'vitest';
 import {candidate,deploy,empty,guard} from '../src/deployment';
 import {Github,env,pull,sha} from './fixtures';
 import {type Json} from '../src/core';

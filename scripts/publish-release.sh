@@ -29,9 +29,9 @@ if [[ -n "$release" ]] && jq -e '(.isDraft | not)' <<<"$release" >/dev/null; the
   exit 0
 fi
 
-bun install --frozen-lockfile
+npm ci --no-audit --no-fund
 npm pkg set "version=$version"
-bun run pack:check
+npm run pack:check
 mv artifacts/release-tools.tgz "artifacts/$asset"
 
 if [[ -z "$release" ]]; then

@@ -1,3 +1,5 @@
+import {existsSync} from 'node:fs';
+import {parse} from 'yaml';
 import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
 import {type Json,readJson} from './core';
@@ -5,13 +7,13 @@ import {type Json,readJson} from './core';
 export async function appConfig<T>(kind:'apple'|'play'|'firebase',path?:string):Promise<T> {
     if (!path) {
         for (const candidate of ['app.yaml','app.yml']) {
-            if (await Bun.file(candidate).exists()) {path=candidate;break;}
+            if (existsSync(candidate)) {path=candidate;break;}
         }
         if (!path && kind === 'firebase') throw new Error('Missing Firebase configuration in app.yaml or app.yml');
         path ??= `${kind}/app.json`;
     }
     if (extname(path)==='.json') return readJson<T>(path);
-    const root=Bun.YAML.parse(await readFile(path,'utf8')) as Json;
+    const root=parse(await readFile(path,'utf8')) as Json;
     const section = kind === 'apple' ? 'appStore' : kind;
     if (!root || typeof root!=='object' || Array.isArray(root) || !root[section] || typeof root[section]!=='object' || Array.isArray(root[section]))
         throw new Error(`Missing ${kind} configuration in ${path}`);

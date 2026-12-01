@@ -1,4 +1,5 @@
-import {describe,test,expect} from 'bun:test';
+import {existsSync} from 'node:fs';
+import {describe,test,expect} from 'vitest';
 import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {type Runner,type Env,readJson} from '../src/core';
@@ -42,7 +43,7 @@ describe('version and native archive contract',()=>{
             if (args[1]==='-exportArchive') {
                 expect(args[args.indexOf('-archivePath')+1]).toBe(path);
                 key=args[args.indexOf('-authenticationKeyPath')+1];
-                expect(await Bun.file(key).text()).toBe('fixture');
+                expect(await readFile(key,'utf8')).toBe('fixture');
                 expect(options?.env?.ASC_PRIVATE_KEY).toBeUndefined();
             }
             return reader(args);
@@ -53,7 +54,7 @@ describe('version and native archive contract',()=>{
         expect(calls.filter(args=>args[0]==='xcodebuild').map(args=>args[1])).toEqual(['-exportArchive']);
         expect(calls.filter(args=>args[0]==='git')).toEqual([['git','rev-parse','HEAD']]);
         const manifest=await readJson(join(root,'retained/pilot/1001/manifest.json'));expect(manifest.marketingVersion).toBe('2.1.1');
-        if (key) expect(await Bun.file(key).exists()).toBe(false);
+        if (key) expect(existsSync(key)).toBe(false);
     }));
     test('recovery distributes without build or checkout',async()=>fixture(async root=>{
         const e={...env,DISTRIBUTE_BUILD:'101',APPLE_DIAGNOSTICS_ROOT:root};await mkdir('pilot/101',{recursive:true});

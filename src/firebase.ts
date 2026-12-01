@@ -1,12 +1,10 @@
 import {createReadStream} from 'node:fs';
-import {appendFile,stat} from 'node:fs/promises';
-import {join,basename} from 'node:path';
+import {basename} from 'node:path';
 import {firebaseappdistribution,type firebaseappdistribution_v1} from '@googleapis/firebaseappdistribution';
 import {serviceAccount} from './google';
-import {type Env,type Json,type Runner,run,required,withPrivateDir,privateFile,sleep,credentialJson} from './core';
+import {type Env,type Json,required,checkArtifact,sleep,credentialJson} from './core';
 import {type Api} from './http';
 import {candidate,selectedEnv,guard} from './deployment';
-import {decodeBase64} from './play';
 export interface FirebaseConfig {
     projectId: string;
     appId: string;
@@ -57,23 +55,13 @@ export async function publishFirebase(api:FirebaseApi,appId:string,path:string,c
     await api.distribute(release.name,[channel==='Alpha'?'alpha':'beta']);
     return {appId,release:release.name,channel,distributed:true};
 }
-export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,exec:Runner=run):Promise<Json> {
+export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json> {
+    await checkArtifact(artifact, '.apk');
     const selection=await candidate(gh,env);if (!selection[0]) throw new Error('No current deployment candidate');
     env=selectedEnv(env,selection);
     const credentials=credentialJson(required(env,'FIREBASE_SERVICE_ACCOUNT'),'Firebase');
     const auth = serviceAccount(credentials, 'https://www.googleapis.com/auth/cloud-platform');
     await verifyFirebaseTarget(config, async url => (await auth.request<Json>({url, timeout: 30_000})).data);
-    const key=decodeBase64(required(env,'ANDROID_DEBUG_KEYSTORE_BASE64'),true);
-    return withPrivateDir(async directory=>{
-        const path=join(directory,'debug.keystore');await privateFile(path,key);
-        const childEnv:Env={...env,ANDROID_DEBUG_KEYSTORE:path};delete childEnv.FIREBASE_SERVICE_ACCOUNT;
-        delete childEnv.ANDROID_DEBUG_KEYSTORE_BASE64;delete childEnv.BWS_ACCESS_TOKEN;
-        await exec(['npm','ci','--no-audit','--no-fund'],{env:childEnv});await exec(['npm','run','build'],{env:childEnv});
-        await stat('android/app/build.gradle');await exec(['npx','--no-install','cap','sync','android'],{env:childEnv});
-        await appendFile('android/app/build.gradle',`\nandroid.defaultConfig.versionCode = Integer.parseInt(System.getenv('CI_PIPELINE_NUMBER')) + 1000\nandroid.signingConfigs.debug.storeFile = file(System.getenv('ANDROID_DEBUG_KEYSTORE'))\nandroid.signingConfigs.debug.storePassword = 'android'\nandroid.signingConfigs.debug.keyAlias = 'androiddebugkey'\nandroid.signingConfigs.debug.keyPassword = 'android'\n`);
-        await exec(['./gradlew','assembleDebug','--no-daemon'],{env:childEnv,cwd:'android'});
-        const artifact='android/app/build/outputs/apk/debug/app-debug.apk';await stat(artifact);
-        return publishFirebase(googleFirebase(credentials),config.appId,artifact,selection[0] as 'Alpha'|'Beta',
+    return publishFirebase(googleFirebase(credentials),config.appId,artifact,selection[0] as 'Alpha'|'Beta',
             `${selection[0]} · ${selection[1]}${selection[2]?' · PR #'+selection[2]:''}`,()=>guard(gh,env));
-    });
 }
