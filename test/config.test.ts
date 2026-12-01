@@ -6,9 +6,9 @@ import {withPrivateDir} from '../src/core';
 test('one YAML catalogue supplies Apple and Play identities and release settings',async()=>{
     await withPrivateDir(async directory=>{
         const path=join(directory,'app.yaml');
-        await Bun.write(path,Bun.YAML.stringify({repository:'org/game',appStore:{name:'Game',bundle:'net.example.game',appId:'123'},playStore:{package:'net.example.game'},testflight:{sync:{feedback:true,crashes:true}},apple:{teamId:'TEAM',scheme:'Game',bundleId:'override-is-ignored'},play:{tracks:{Alpha:'alpha',Beta:'closed-beta'}}}));
-        expect(await appConfig('apple',path)).toMatchObject({repository:'org/game',name:'Game',bundleId:'net.example.game',appStoreConnectAppId:'123',teamId:'TEAM',scheme:'Game'});
-        expect(await appConfig('play',path)).toMatchObject({repository:'org/game',package:'net.example.game',tracks:{Beta:'closed-beta'}});
+        await Bun.write(path,Bun.YAML.stringify({appStore:{name:'Game',bundle:'net.example.game',appId:'123'},playStore:{package:'net.example.game'},testflight:{sync:{feedback:true,crashes:true}},play:{tracks:{Alpha:'alpha',Beta:'closed-beta'}}}));
+        expect(await appConfig('apple',path)).toMatchObject({name:'Game',bundleId:'net.example.game',appStoreConnectAppId:'123'});
+        expect(await appConfig('play',path)).toMatchObject({package:'net.example.game',tracks:{Beta:'closed-beta'}});
     });
 });
 test('explicit app.yml and legacy JSON configurations are supported',async()=>{
@@ -20,7 +20,7 @@ test('explicit app.yml and legacy JSON configurations are supported',async()=>{
 });
 test('missing release section and invalid catalogue identity fail before store access',async()=>{
     await withPrivateDir(async directory=>{
-        const path=join(directory,'app.yaml');await Bun.write(path,'appStore: {}\n');await expect(appConfig('apple',path)).rejects.toThrow('Missing apple');
+        const path=join(directory,'app.yaml');await Bun.write(path,'appStore: {}\n');await expect(appConfig('apple',path)).rejects.toThrow('Invalid apple identity');
         await Bun.write(path,'repository: org/game\nappStore: {name: Game, bundle: net.example.game, appId: 123}\napple: {}\n');await expect(appConfig('apple',path)).rejects.toThrow('Invalid apple identity');
     });
 });

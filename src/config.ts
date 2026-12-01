@@ -12,7 +12,8 @@ export async function appConfig<T>(kind:'apple'|'play'|'firebase',path?:string):
     }
     if (extname(path)==='.json') return readJson<T>(path);
     const root=Bun.YAML.parse(await readFile(path,'utf8')) as Json;
-    if (!root || typeof root!=='object' || Array.isArray(root) || !root[kind] || typeof root[kind]!=='object' || Array.isArray(root[kind]))
+    const section = kind === 'apple' ? 'appStore' : kind;
+    if (!root || typeof root!=='object' || Array.isArray(root) || !root[section] || typeof root[section]!=='object' || Array.isArray(root[section]))
         throw new Error(`Missing ${kind} configuration in ${path}`);
     if (kind === 'firebase') {
         const {projectId, appId} = root.firebase;
@@ -23,9 +24,9 @@ export async function appConfig<T>(kind:'apple'|'play'|'firebase',path?:string):
         return {projectId, appId} as T;
     }
     const store=root[kind==='apple'?'appStore':'playStore'];
-    if (!root.repository || !store || typeof store!=='object') throw new Error(`Missing repository or store identity in ${path}`);
+    if (!store || typeof store!=='object') throw new Error(`Missing store identity in ${path}`);
     // Catalogue identity wins; release settings cannot override the shared identity.
     const identity=kind==='apple' ? {name:store.name,bundleId:store.bundle,appStoreConnectAppId:store.appId} : {package:store.package};
     for (const value of Object.values(identity)) if (typeof value!=='string' || !value) throw new Error(`Invalid ${kind} identity in ${path}`);
-    return {...root[kind],repository:root.repository,...identity} as T;
+    return (kind === 'apple' ? identity : {...root.play,...identity}) as T;
 }

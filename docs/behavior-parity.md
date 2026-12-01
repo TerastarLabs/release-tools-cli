@@ -7,12 +7,12 @@ compatible. Development tests use fixtures, not live store uploads.
 | Previous coverage | Bun coverage |
 | --- | --- |
 | `test_apple_tools`: API boundaries, bundle/build identity, dSYM attribution | `apple.test.ts`, `native.test.ts` |
-| `test_crow`: selected checkout, no-candidate skip, recovery without upload, retired command rejection | `deployment.test.ts`, `native.test.ts`, `core.test.ts` |
+| `test_crow`: verified checkout, no-candidate skip, recovery without upload, retired command rejection | `deployment.test.ts`, `native.test.ts`, `core.test.ts` |
 | `test_deployment`: labels, main, current SHA, pagination, targets, producer payloads, changed-source guard | `deployment.test.ts` |
-| `test_marketing_version`: boundaries, invalid inputs, archive marketing check, iOS/macOS build settings and temporary key cleanup | `native.test.ts`, `core.test.ts`, package smoke test |
+| `test_marketing_version`: boundaries, invalid inputs, archive marketing check, iOS/macOS archive verification and temporary key cleanup | `native.test.ts`, `core.test.ts`, package smoke test |
 | `test_play_release`: closed audiences/tracks, provenance, identity, first-app draft handling, no uncertain retry, inspection | `play.test.ts` |
 | Play credential-isolation cases | `core.test.ts` |
-| `test_release`: team/app/groups, readiness, compliance, assignment, retry-safe recovery | `apple.test.ts` |
+| `test_release`: app/groups, readiness, compliance, assignment, retry-safe recovery | `apple.test.ts` |
 | `test_cli`: dispatch, custom config, errors, credential-free validation | `core.test.ts`, package smoke test |
 | `test_firebase`: channel groups, build/distribution ordering, credential cleanup | `firebase.test.ts`, `core.test.ts` |
 
@@ -22,6 +22,5 @@ uploads, exact byte streams, tester-group payloads, and single-attempt commits.
 The same SDK checks also pass after bundling dependencies.
 
 The package smoke test installs the npm tarball into an isolated cache with
-registry access disabled. It checks CLI startup, native validation, nested CLI
-preparation, and temporary signing-key cleanup on SIGTERM. Native build tools
+registry access disabled. It checks CLI startup, supplied archive verification, and temporary signing-key cleanup on SIGTERM. Native build tools
 are fixtures in this check; real native builds require the application runners.

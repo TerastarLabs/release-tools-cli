@@ -2,7 +2,7 @@ import {describe,test,expect} from 'bun:test';
 import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {type Runner,type Env,readJson} from '../src/core';
-import {marketingVersion,verifyBuild,writePlist,nativeUpload,appleOperation,retainedDirectory,nativeValidate,simulatorSmoke} from '../src/native';
+import {marketingVersion,verifyBuild,writePlist,appleOperation} from '../src/native';
 import {Apple,Github,config,env,sha} from './fixtures';
 const uuid='AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE';
 async function fixture(fn:(root:string)=>Promise<void>):Promise<void> {
@@ -33,25 +33,25 @@ describe('version and native archive contract',()=>{
     test('missing matching dSYM prevents upload',async()=>fixture(async root=>{await archive(root);const exec:Runner=async args=>args[1]==='--uuid'?`UUID: ${args[2].includes('dSYM')?'BBBBBBBB':uuid}`:sha;await expect(verifyBuild(config,root,sha,env,exec)).rejects.toThrow('UUID');}));
     test('different checkout prevents attribution',async()=>fixture(async root=>{await archive(root);await expect(verifyBuild(config,root,'other',env,reader)).rejects.toThrow('Checkout');}));
     for (const platform of ['iOS','macOS'] as const) test(platform+' upload passes computed version and cleans its key',async()=>fixture(async root=>{
-        await mkdir('Pilot.xcodeproj');await writeFile('Pilot.xcodeproj/project.pbxproj','MARKETING_VERSION = 2.0;');
-        await writePlist('Info.plist',{CFBundleIdentifier:config.bundleId,CFBundleExecutable:'Pilot',CFBundleShortVersionString:'2.0'});
-        const localEnv={...env,BUILD_NUMBER:'1001',ASC_KEY_ID:'fixture',ASC_ISSUER_ID:'fixture',ASC_PRIVATE_KEY:'fixture',APPLE_DIAGNOSTICS_ROOT:join(root,'retained')};
-        const calls:string[][]=[];let key='';const exec:Runner=async(args,options)=>{
+        const path = join(root,'App.xcarchive');
+        await archive(path,platform,'1001','2.1.1');
+        const localEnv={...env,MARKETING_VERSION:'2.1.1',CI_PIPELINE_NUMBER:'901',ASC_KEY_ID:'fixture',ASC_ISSUER_ID:'fixture',ASC_PRIVATE_KEY:'fixture',APPLE_DIAGNOSTICS_ROOT:join(root,'retained')};
+        const calls:string[][]=[];let key='';
+        const exec:Runner=async(args,options)=>{
             calls.push(args);
-            if (args[0]==='xcodebuild' && args[1]==='archive') {
-                key=args.includes('-authenticationKeyPath')?args[args.indexOf('-authenticationKeyPath')+1]:'';
-                await archive(args[args.indexOf('-archivePath')+1],platform,'1001','2.1.1');
+            if (args[1]==='-exportArchive') {
+                expect(args[args.indexOf('-archivePath')+1]).toBe(path);
+                key=args[args.indexOf('-authenticationKeyPath')+1];
+                expect(await Bun.file(key).text()).toBe('fixture');
                 expect(options?.env?.ASC_PRIVATE_KEY).toBeUndefined();
             }
-            if (args[0]==='dwarfdump') return `UUID: ${uuid} (arm64)`;if (args[0]==='git') return sha;return '';
+            return reader(args);
         };
         const api=new Apple();api.assigned=true;
-        const result=await nativeUpload({...config,platform},localEnv,api,new Github(),exec);
-        expect(result.buildNumber).toBe('1001');
-        const build=calls.find(args=>args[0]==='xcodebuild' && args[1]==='archive')!;
-        expect(build).toContain('CURRENT_PROJECT_VERSION=1001');expect(build).toContain('MARKETING_VERSION=2.1.1');
-        const info=(await import('../src/native')).readPlist;expect((await info('build/apple-upload/Info.plist')).CFBundleShortVersionString).toBe('2.1.1');
-        expect(calls.some(args=>args[1]==='-exportArchive')).toBe(true);
+        const result=await appleOperation('upload',config,localEnv,api,new Github(),path,exec);
+        expect(result?.buildNumber).toBe('1001');
+        expect(calls.filter(args=>args[0]==='xcodebuild').map(args=>args[1])).toEqual(['-exportArchive']);
+        expect(calls.filter(args=>args[0]==='git')).toEqual([['git','rev-parse','HEAD']]);
         const manifest=await readJson(join(root,'retained/pilot/1001/manifest.json'));expect(manifest.marketingVersion).toBe('2.1.1');
         if (key) expect(await Bun.file(key).exists()).toBe(false);
     }));
@@ -59,26 +59,12 @@ describe('version and native archive contract',()=>{
         const e={...env,DISTRIBUTE_BUILD:'101',APPLE_DIAGNOSTICS_ROOT:root};await mkdir('pilot/101',{recursive:true});
         await writeFile('pilot/101/manifest.json',JSON.stringify({commit:sha,buildNumber:'101'}));
         const api=new Apple();api.assigned=true;const calls:string[][]=[];
-        await appleOperation('recover',config,e,api,new Github(),async args=>{calls.push(args);return '';});expect(calls).toEqual([]);
+        await appleOperation('recover',config,e,api,new Github(),undefined,async args=>{calls.push(args);return '';});expect(calls).toEqual([]);
     }));
     test('recovery refuses an older source manifest',async()=>fixture(async root=>{
         const e={...env,DISTRIBUTE_BUILD:'101',APPLE_DIAGNOSTICS_ROOT:root};await mkdir('pilot/101',{recursive:true});
         await writeFile('pilot/101/manifest.json',JSON.stringify({commit:'other',buildNumber:'101'}));
         await expect(appleOperation('recover',config,e,new Apple(),new Github())).rejects.toThrow('manifest differs');
     }));
-    test('ineligible upload never builds',async()=>{expect(await appleOperation('upload',config,env,new Apple(),new Github([], 'new'),async()=>{throw new Error('must not run');})).toBeNull();});
-    test('selected source is checked out before preparation',async()=>fixture(async root=>{
-        const calls:string[][]=[];await expect(appleOperation('upload',config,env,new Apple(),new Github(),async args=>{calls.push(args);return args[0]==='git'&&args[1]==='rev-parse'?sha:'';})).rejects.toThrow();
-        expect(calls[0]).toEqual(['git','fetch','--quiet','origin',sha]);expect(calls[1]).toEqual(['git','checkout','--quiet','--detach',sha]);
-    }));
-    test('simulator selection cleans up after failed launch',async()=>fixture(async()=>{
-        const calls:string[][]=[];const exec:Runner=async args=>{
-            calls.push(args);
-            if (args.includes('runtimes')) return JSON.stringify({runtimes:[{identifier:'com.apple.CoreSimulator.SimRuntime.iOS-26-0',version:'26.0',isAvailable:true}]});
-            if (args.includes('devices')) return JSON.stringify({devices:{'com.apple.CoreSimulator.SimRuntime.iOS-26-0':[{isAvailable:true,deviceTypeIdentifier:'com.apple.CoreSimulator.SimDeviceType.iPhone-17'}]}});
-            if (args.includes('create')) return 'isolated-device';if (args.includes('launch')) throw new Error('launch failed');return '';
-        };
-        await expect(simulatorSmoke(config,env,exec)).rejects.toThrow('launch failed');
-        expect(calls).toContainEqual(['xcrun','simctl','shutdown','isolated-device']);expect(calls).toContainEqual(['xcrun','simctl','delete','isolated-device']);
-    }));
+    test('ineligible upload never builds',async()=>{expect(await appleOperation('upload',config,env,new Apple(),new Github([], 'new'),'unused.xcarchive',async()=>{throw new Error('must not run');})).toBeNull();});
 });

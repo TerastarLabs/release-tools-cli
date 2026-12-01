@@ -4,8 +4,7 @@ import {type AppleConfig} from '../src/apple';
 export const sha='a'.repeat(40);
 export const env:Env={CI_REPO:'org/pilot',CI_PIPELINE_EVENT:'push',CI_COMMIT_SHA:sha,CI_COMMIT_BRANCH:'main',
     CHANNEL:'Beta',SOURCE_SHA:sha,PR_NUMBER:'',APPLE_TEAM_ID:'TEAM',BUILD_NUMBER:'101',CI_PIPELINE_NUMBER:'1'};
-export const config:AppleConfig={name:'Pilot',repository:'org/pilot',bundleId:'net.example.pilot',teamId:'TEAM',appStoreConnectAppId:'123',
-    externalGroup:'Testers',testingNotes:'Try it',platform:'iOS',project:'Pilot.xcodeproj',scheme:'Pilot',infoPlist:'Info.plist',prepareCommands:[]};
+export const config:AppleConfig={name:'Pilot',bundleId:'net.example.pilot',appStoreConnectAppId:'123'};
 export const pull=()=>({number:7,labels:[{name:'alpha'}],draft:false,head:{sha,ref:'feature',repo:{full_name:'org/pilot'}}});
 export class Github implements Api {
     constructor(public prs:Json[]=[],public head=sha){}
