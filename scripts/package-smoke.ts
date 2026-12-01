@@ -24,20 +24,20 @@ try {
     if(!lock.includes('sha512-')) throw new Error('Consumer lockfile has no archive integrity: '+lock);
     console.log('Standard Bun consumer lock records the tarball integrity');
 
-    const bin=join(root,'bin');await mkdir(bin);await mkdir(join(root,'Pilot.xcodeproj'));
-    await writeFile(join(root,'app.yaml'),Bun.YAML.stringify({repository:'org/pilot',appStore:{name:'Pilot',bundle:'net.example.pilot',appId:'123'},apple:{platform:'iOS',project:'Pilot.xcodeproj',scheme:'Pilot',infoPlist:'Info.plist',prepareCommands:[['release-tools','--version']]}}));
+    const bin=join(root,'bin');await mkdir(bin);const archive=join(root,'Crow.xcarchive');
+    const app=join(archive,'Products/Applications/Pilot.app');
+    await mkdir(app,{recursive:true});await mkdir(join(archive,'dSYMs/Pilot.app.dSYM'),{recursive:true});
+    await writeFile(join(root,'app.yaml'),Bun.YAML.stringify({appStore:{name:'Pilot',bundle:'net.example.pilot',appId:'123'}}));
     const plist='<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>net.example.pilot</string><key>CFBundleExecutable</key><string>Pilot</string><key>CFBundleVersion</key><string>101</string><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>';
-    await writeFile(join(root,'Info.plist'),plist);
+    await writeFile(join(app,'Info.plist'),plist);
     await writeFile(join(bin,'git'),'#!/bin/sh\nprintf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n',{mode:0o755});
     await writeFile(join(bin,'dwarfdump'),'#!/bin/sh\nprintf "UUID: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE (arm64)\\n"\n',{mode:0o755});
-    await writeFile(join(bin,'xcodebuild'),`#!/usr/bin/env bun\nimport {mkdirSync,writeFileSync,readFileSync} from 'node:fs';import {join} from 'node:path';const args=process.argv.slice(2);const archive=args[args.indexOf('-archivePath')+1];mkdirSync(join(archive,'Products/Applications/Pilot.app'),{recursive:true});mkdirSync(join(archive,'dSYMs/Pilot.app.dSYM'),{recursive:true});writeFileSync(join(archive,'Products/Applications/Pilot.app/Info.plist'),readFileSync('Info.plist'));\n`,{mode:0o755});
-    const check=Bun.spawn([...args,'apple','native-validate'],{cwd:root,
-        env:{...env,PATH:bin+':'+env.PATH,CI_COMMIT_SHA:'a'.repeat(40),CI_PIPELINE_NUMBER:'1'},stdout:'pipe',stderr:'pipe'});
+    const check=Bun.spawn([...args,'apple','verify','--archive',archive],{cwd:root,
+        env:{...env,PATH:bin+':'+env.PATH,CI_REPO:'org/pilot',MARKETING_VERSION:'1.0',CI_COMMIT_SHA:'a'.repeat(40),CI_PIPELINE_NUMBER:'1'},stdout:'pipe',stderr:'pipe'});
     const checked=await new Response(check.stdout).text(),checkError=await new Response(check.stderr).text();
     if (await check.exited) throw new Error(checked+checkError);
-    const manifest=JSON.parse(await readFile(join(root,'build/apple-validate/manifest.json'),'utf8'));
-    if (manifest.commit!=='a'.repeat(40) || !checked.includes('release-tools '+metadata.version)) throw new Error('Packaged native check or nested CLI preparation failed');
-    console.log('Installed tarball ran credential-free native validation and nested CLI preparation with fixture toolchains');
+    if (JSON.parse(checked).commit!=='a'.repeat(40)) throw new Error('Packaged archive verification failed');
+    console.log('Installed tarball verified a supplied archive without credentials');
 
     const locate=Bun.spawn([process.execPath,'x','--package',server.url.toString()+'release-tools.tgz','sh','-c','command -v release-tools'],{cwd:root,env,stdout:'pipe',stderr:'pipe'});
     const path=(await new Response(locate.stdout).text()).trim();if (await locate.exited || !path) throw new Error('Cannot locate installed package');

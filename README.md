@@ -32,11 +32,11 @@ adopts a new release. There are no per-app release downloader scripts.
 ```sh
 release-tools deploy alpha
 release-tools deploy beta
-release-tools apple upload
+release-tools apple version --project App.xcodeproj
+release-tools apple verify --archive build/App.xcarchive
+release-tools apple upload --archive build/App.xcarchive
 release-tools apple recover
 release-tools apple inspect
-release-tools apple native-validate
-release-tools apple simulator-smoke
 release-tools play upload
 release-tools firebase upload
 release-tools android setup
@@ -52,18 +52,24 @@ checks release-bundle signing with an ephemeral test key.
 Applications retain their Crow workflows, native projects, and product-specific
 configuration in root `app.yaml` (`app.yml` is also accepted). Existing catalogue
 fields stay canonical: `appStore.name`, `appStore.bundle`, `appStore.appId`, and
-`playStore.package`. Root `repository` identifies the GitHub repository.
-The `apple` section holds project, scheme, platform, team, tester groups, and
-preparation commands; `play` holds closed tracks and approved Google Groups.
+`playStore.package`. Crow supplies the GitHub repository in `CI_REPO`.
+Crow workflows select the Xcode project and scheme, check out and verify the deployment SHA,
+run application tests, and archive the prepared application. The Apple version command returns
+JSON fields `buildNumber` and `marketingVersion`. Stamp both into the archive and pass
+`MARKETING_VERSION` to verify and upload. Both commands check the archive against the
+pipeline build number, bundle identity and checked-out SHA before accepting it.
+The `play` section holds closed tracks and approved Google Groups.
 The Firebase uploader reads `firebase.projectId` (Firebase project ID) and
 `firebase.appId` (Firebase App ID for the Android registration). It looks up
 the registration in that project before building the APK. Set both fields when
 upgrading from 0.3, which read the app ID from the environment.
 
-Use `apple --config <path>` for another config. Explicit legacy JSON configs and
+Use `apple inspect --config <path>` for another config. Explicit legacy JSON configs and
 repositories still using `apple/app.json` or `play/app.json` remain supported.
-A preparation command can call `release-tools apple simulator-smoke`; the CLI
-invokes its own installed executable. Google's default `beta` track is open
+External TestFlight distribution requires an external group named `Testers`.
+Internal distribution uses the channel name. TestFlight notes use tester instructions
+in the associated PR, a descriptive PR title, or the generic update message.
+Google's default `beta` track is open
 testing and is rejected.
 Google Play and Firebase use their official typed Google API clients. Apple uses
 App Store Connect REST endpoints with ES256 JWT authentication.
@@ -89,7 +95,7 @@ operations still require application credentials:
   `GH_TOKEN_<OWNER>` (uppercase, punctuation replaced with underscores), then
   `GH_TOKEN`. Deployment producers require source/PR read and deployments write.
 - Apple: Bitwarden supplies `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, and
-  `ASC_PRIVATE_KEY`. Native validation and simulator-smoke do not load secrets.
+  `ASC_PRIVATE_KEY`. Archive verification and version calculation do not load secrets.
 - Google Play: Bitwarden supplies `PLAY_PUBLISHER_JSON` (service-account JSON),
   `PLAY_<APP_REPOSITORY_NAME>_KEYSTORE` (base64), and
   `PLAY_<APP_REPOSITORY_NAME>_PASSWORD`. Upload key alias is `upload`.

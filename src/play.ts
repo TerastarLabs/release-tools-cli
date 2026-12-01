@@ -8,7 +8,7 @@ import {serviceAccount} from './google';
 import {type Json,type Env,type Runner,run,required,readJson,writeJson,withPrivateDir,privateFile,bitwarden,numbered,credentialJson} from './core';
 import {type Api} from './http';
 import {candidate,selectedEnv,guard} from './deployment';
-export interface PlayConfig {repository:string;package:string;tracks:Record<'Alpha'|'Beta',string>;googleGroups:Record<'Alpha'|'Beta',string[]>}
+export interface PlayConfig {package:string;tracks:Record<'Alpha'|'Beta',string>;googleGroups:Record<'Alpha'|'Beta',string[]>}
 export interface PlayApi {
     edit(pkg:string):Promise<string>;
     track(pkg:string,edit:string,track:string):Promise<Json>;
@@ -113,8 +113,8 @@ export function decodeBase64(value:string,allowWhitespace=false):Buffer {
     if (!value || value.length%4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) throw new Error('Invalid base64 credential');
     return Buffer.from(value,'base64');
 }
-export async function playCredentials(config:PlayConfig,directory:string,exec:Runner=run):Promise<{env:Env;credentials:Json}> {
-    const prefix='PLAY_'+config.repository.split('/')[1].toUpperCase().replace(/-/g,'_');
+export async function playCredentials(env:Env,directory:string,exec:Runner=run):Promise<{env:Env;credentials:Json}> {
+    const prefix='PLAY_'+required(env,'CI_REPO').split('/')[1].toUpperCase().replace(/-/g,'_');
     const secrets=await bitwarden(exec,new Set([prefix+'_KEYSTORE',prefix+'_PASSWORD','PLAY_PUBLISHER_JSON']));
     for (const key of [prefix+'_KEYSTORE',prefix+'_PASSWORD','PLAY_PUBLISHER_JSON']) if (!secrets[key]) throw new Error('Missing Play secret: '+key);
     const path=join(directory,'upload.p12');await privateFile(path,decodeBase64(secrets[prefix+'_KEYSTORE']));
@@ -122,7 +122,7 @@ export async function playCredentials(config:PlayConfig,directory:string,exec:Ru
         ANDROID_KEY_PASSWORD:secrets[prefix+'_PASSWORD'],ANDROID_KEY_ALIAS:'upload'}};
 }
 export async function playUpload(config:PlayConfig,env:Env,gh:Api,exec:Runner=run):Promise<Json|null> {
-    checkPlayConfig(config);const selection=await candidate(gh,env,config.repository);
+    checkPlayConfig(config);const selection=await candidate(gh,env);
     if (!selection[0]) return null;
     env={...selectedEnv(env,selection),VERSION_CODE:numbered(env,'CI_PIPELINE_NUMBER',1000)};
     await exec(['git','checkout','--quiet','--detach',selection[1]],{env});
@@ -130,15 +130,15 @@ export async function playUpload(config:PlayConfig,env:Env,gh:Api,exec:Runner=ru
     await exec(['npm','run',pkg.scripts?.['test:model']?'test:model':'test','--','--testTimeout=180000','--maxWorkers=1'],{env});
     await exec(['npm','run','build:android'],{env});await exec(['npx','--no-install','cap','sync','android'],{env});
     return withPrivateDir(async directory=>{
-        const credential=await playCredentials(config,directory,exec),childEnv={...env,...credential.env};delete childEnv.BWS_ACCESS_TOKEN;
+        const credential=await playCredentials(env,directory,exec),childEnv={...env,...credential.env};delete childEnv.BWS_ACCESS_TOKEN;
         await exec(['./gradlew','bundleRelease','--no-daemon'],{env:childEnv,cwd:'android'});
         const bundle='android/app/build/outputs/bundle/release/app-release.aab';
         if (!(await exec(['jarsigner','-verify',bundle],{env:childEnv,capture:true})).includes('jar verified')) throw new Error('AAB signature verification failed');
-        await guard(gh,env,config.repository);
+        await guard(gh,env);
         if ((await exec(['git','rev-parse','HEAD'],{env,capture:true})).trim()!==selection[1]) throw new Error('Checkout differs from selected source');
         await verifyBundle(bundle,config.package);
         await writeJson('play-manifest.json',{package:config.package,channel:selection[0],source:selection[1],versionCode:Number(env.VERSION_CODE),committed:false,sha256:hash(await readFile(bundle))});
-        const result=await publishPlay(googlePlay(credential.credentials),config,selection[0] as 'Alpha'|'Beta',selection[1],env.VERSION_CODE!,bundle,()=>guard(gh,env,config.repository));
+        const result=await publishPlay(googlePlay(credential.credentials),config,selection[0] as 'Alpha'|'Beta',selection[1],env.VERSION_CODE!,bundle,()=>guard(gh,env));
         result.committed=true;await writeJson('play-manifest.json',result);return result;
     });
 }
