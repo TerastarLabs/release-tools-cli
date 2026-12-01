@@ -24,3 +24,16 @@ test('missing release section and invalid catalogue identity fail before store a
         await Bun.write(path,'repository: org/game\nappStore: {name: Game, bundle: net.example.game, appId: 123}\napple: {}\n');await expect(appConfig('apple',path)).rejects.toThrow('Invalid apple identity');
     });
 });
+
+test('Firebase identity comes from the manifest and requires both fields', async () => {
+    await withPrivateDir(async directory => {
+        const path = join(directory, 'app.yml');
+        const firebase = {projectId: 'example-project', appId: '1:123:android:abc'};
+        await Bun.write(path, Bun.YAML.stringify({firebase}));
+        expect(await appConfig('firebase', path)).toEqual(firebase);
+        for (const field of ['projectId', 'appId'] as const) {
+            await Bun.write(path, Bun.YAML.stringify({firebase: {...firebase, [field]: ''}}));
+            await expect(appConfig('firebase', path)).rejects.toThrow('firebase.' + field);
+        }
+    });
+});

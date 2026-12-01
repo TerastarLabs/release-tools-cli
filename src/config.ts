@@ -2,17 +2,26 @@ import {readFile} from 'node:fs/promises';
 import {extname} from 'node:path';
 import {type Json,readJson} from './core';
 
-export async function appConfig<T>(kind:'apple'|'play',path?:string):Promise<T> {
+export async function appConfig<T>(kind:'apple'|'play'|'firebase',path?:string):Promise<T> {
     if (!path) {
         for (const candidate of ['app.yaml','app.yml']) {
             if (await Bun.file(candidate).exists()) {path=candidate;break;}
         }
+        if (!path && kind === 'firebase') throw new Error('Missing Firebase configuration in app.yaml or app.yml');
         path ??= `${kind}/app.json`;
     }
     if (extname(path)==='.json') return readJson<T>(path);
     const root=Bun.YAML.parse(await readFile(path,'utf8')) as Json;
     if (!root || typeof root!=='object' || Array.isArray(root) || !root[kind] || typeof root[kind]!=='object' || Array.isArray(root[kind]))
         throw new Error(`Missing ${kind} configuration in ${path}`);
+    if (kind === 'firebase') {
+        const {projectId, appId} = root.firebase;
+        if (typeof projectId !== 'string' || !/^[a-z][a-z0-9-]*[a-z0-9]$/.test(projectId))
+            throw new Error(`Invalid firebase.projectId in ${path}`);
+        if (typeof appId !== 'string' || !appId)
+            throw new Error(`Missing firebase.appId in ${path}`);
+        return {projectId, appId} as T;
+    }
     const store=root[kind==='apple'?'appStore':'playStore'];
     if (!root.repository || !store || typeof store!=='object') throw new Error(`Missing repository or store identity in ${path}`);
     // Catalogue identity wins; release settings cannot override the shared identity.

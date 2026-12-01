@@ -8,7 +8,7 @@ import {deploy} from './deployment';
 import {type AppleConfig,inspectApple} from './apple';
 import {appleOperation,nativeValidate,simulatorSmoke} from './native';
 import {type PlayConfig,playUpload} from './play';
-import {firebaseUpload} from './firebase';
+import {type FirebaseConfig,firebaseUpload} from './firebase';
 import {androidSetup,androidCheck} from './android';
 import metadata from '../package.json';
 export const version=metadata.version;
@@ -42,7 +42,7 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
             await appleOperation(action as 'upload'|'recover',config,env,apple(env),github(env));}
     } else {
         env=await githubEnv(env);
-        result=command==='play' ? await playUpload(await appConfig<PlayConfig>('play'),env,github(env)) : await firebaseUpload(env,github(env));
+        result=command==='play' ? await playUpload(await appConfig<PlayConfig>('play'),env,github(env)) : await firebaseUpload(await appConfig<FirebaseConfig>('firebase'),env,github(env));
     }
     if (result) console.log(JSON.stringify(result));
 }

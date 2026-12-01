@@ -7,6 +7,20 @@ import {type Env,type Json,type Runner,run,required,withPrivateDir,privateFile,s
 import {type Api} from './http';
 import {candidate,selectedEnv,guard} from './deployment';
 import {decodeBase64} from './play';
+export interface FirebaseConfig {
+    projectId: string;
+    appId: string;
+}
+
+export async function verifyFirebaseTarget(config: FirebaseConfig, lookup: (url: string) => Promise<Json>): Promise<void> {
+    firebaseApp(config.appId);
+    const project = encodeURIComponent(config.projectId);
+    const app = encodeURIComponent(config.appId);
+    const registration = await lookup(`https://firebase.googleapis.com/v1beta1/projects/${project}/androidApps/${app}`);
+    if (registration.projectId !== config.projectId || registration.appId !== config.appId)
+        throw new Error('Firebase Android registration does not match firebase.projectId and firebase.appId');
+}
+
 export interface FirebaseApi {
     upload(app:string,path:string):Promise<Json>;
     operation(name:string):Promise<Json>;
@@ -25,7 +39,7 @@ export function googleFirebase(credentials:Json,client?:firebaseappdistribution_
 }
 export function firebaseApp(appId:string):string {
     const match=/^1:([0-9]+):android:[A-Za-z0-9]+$/.exec(appId);
-    if (!match) throw new Error('FIREBASE_APP_ID must be an Android Firebase app ID');
+    if (!match) throw new Error('firebase.appId must be an Android Firebase app ID');
     return `projects/${match[1]}/apps/${appId}`;
 }
 export async function publishFirebase(api:FirebaseApi,appId:string,path:string,channel:'Alpha'|'Beta',notes:string,
@@ -43,11 +57,12 @@ export async function publishFirebase(api:FirebaseApi,appId:string,path:string,c
     await api.distribute(release.name,[channel==='Alpha'?'alpha':'beta']);
     return {appId,release:release.name,channel,distributed:true};
 }
-export async function firebaseUpload(env:Env,gh:Api,exec:Runner=run):Promise<Json> {
+export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,exec:Runner=run):Promise<Json> {
     const selection=await candidate(gh,env);if (!selection[0]) throw new Error('No current deployment candidate');
     env=selectedEnv(env,selection);
-    const appId=required(env,'FIREBASE_APP_ID');firebaseApp(appId);
     const credentials=credentialJson(required(env,'FIREBASE_SERVICE_ACCOUNT'),'Firebase');
+    const auth = serviceAccount(credentials, 'https://www.googleapis.com/auth/cloud-platform');
+    await verifyFirebaseTarget(config, async url => (await auth.request<Json>({url, timeout: 30_000})).data);
     const key=decodeBase64(required(env,'ANDROID_DEBUG_KEYSTORE_BASE64'),true);
     return withPrivateDir(async directory=>{
         const path=join(directory,'debug.keystore');await privateFile(path,key);
@@ -58,7 +73,7 @@ export async function firebaseUpload(env:Env,gh:Api,exec:Runner=run):Promise<Jso
         await appendFile('android/app/build.gradle',`\nandroid.defaultConfig.versionCode = Integer.parseInt(System.getenv('CI_PIPELINE_NUMBER')) + 1000\nandroid.signingConfigs.debug.storeFile = file(System.getenv('ANDROID_DEBUG_KEYSTORE'))\nandroid.signingConfigs.debug.storePassword = 'android'\nandroid.signingConfigs.debug.keyAlias = 'androiddebugkey'\nandroid.signingConfigs.debug.keyPassword = 'android'\n`);
         await exec(['./gradlew','assembleDebug','--no-daemon'],{env:childEnv,cwd:'android'});
         const artifact='android/app/build/outputs/apk/debug/app-debug.apk';await stat(artifact);
-        return publishFirebase(googleFirebase(credentials),appId,artifact,selection[0] as 'Alpha'|'Beta',
+        return publishFirebase(googleFirebase(credentials),config.appId,artifact,selection[0] as 'Alpha'|'Beta',
             `${selection[0]} · ${selection[1]}${selection[2]?' · PR #'+selection[2]:''}`,()=>guard(gh,env));
     });
 }
