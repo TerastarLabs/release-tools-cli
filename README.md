@@ -12,7 +12,8 @@ commands can have additional dependencies declared by the application.
 ## Run a pinned release
 
 ```sh
-bunx --bun --package https://github.com/TerastarLabs/release-tools-cli/releases/download/v0.4.0/release-tools-0.4.0.tgz release-tools --version
+tag=$(gh release view --repo TerastarLabs/release-tools-cli --json tagName --jq .tagName)
+bunx --bun --package "https://github.com/TerastarLabs/release-tools-cli/releases/download/$tag/release-tools-${tag#v}.tgz" release-tools --version
 ```
 
 The tarball is an npm package hosted on the public GitHub release. Installing it
@@ -121,6 +122,17 @@ An ambiguous commit is never automatically retried. Firebase uploads a tester
 APK, polls processing, checks returned app identity, and distributes only to the
 selected group. Store uploads remain independent.
 
+## Publishing
+
+Each main commit that passes both Crow push checks (Linux and macOS) gets a
+GitHub release. The publisher takes the next patch after the highest stable
+version tag, stamps the package in its build checkout, and smoke-tests the exact
+archive it uploads. The repository keeps a development version. App repositories
+pin the published tarball and its integrity in their lockfiles.
+
+To retry an interrupted publication, rerun the GitHub Actions release job or
+dispatch it with the main commit SHA. A retry reuses that commit’s tag.
+
 ## Development
 
 ```sh
@@ -128,9 +140,7 @@ bun install --frozen-lockfile
 bun run typecheck
 bun test
 bun run build
-mkdir -p artifacts
-bun pm pack --filename "$PWD/artifacts/release-tools-0.4.0.tgz"
-bun scripts/package-smoke.ts artifacts/release-tools-0.4.0.tgz
+bun run pack:check
 ```
 
 Tests preserve the Python release's behavioral contract and exercise the official

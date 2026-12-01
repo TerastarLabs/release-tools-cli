@@ -1,6 +1,7 @@
+import metadata from '../package.json';
 import {mkdtemp,mkdir,writeFile,readFile,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';
-const artifact=resolve(process.argv[2] ?? 'artifacts/release-tools-0.4.0.tgz');
+const artifact=resolve(process.argv[2] ?? 'artifacts/release-tools.tgz');
 const root=await mkdtemp(join(tmpdir(),'release-tools-package-')),requests:string[]=[];
 const server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){requests.push(new URL(request.url).pathname);return new URL(request.url).pathname==='/release-tools.tgz'?new Response(Bun.file(artifact)):new Response('registry access forbidden',{status:500});}});
 try {
@@ -9,7 +10,7 @@ try {
     const args=[process.execPath,'x','--bun','--package',server.url.toString()+'release-tools.tgz','release-tools'];
     const child=Bun.spawn([...args,'--version'],{cwd:root,env,stdout:'pipe',stderr:'pipe'});
     const output=await new Response(child.stdout).text(),error=await new Response(child.stderr).text();
-    if (await child.exited || !output.includes('release-tools 0.4.0')) throw new Error(output+error);
+    if (await child.exited || output.trim() !== 'release-tools '+metadata.version) throw new Error(output+error);
     if (!requests.includes('/release-tools.tgz')) throw new Error('Package was not fetched from the fixture release');
     if (requests.some(path=>path.startsWith('/registry'))) throw new Error('Bundled CLI unexpectedly fetched dependencies');
     console.log('bunx installed and executed the tarball without registry access or credentials');
@@ -35,7 +36,7 @@ try {
     const checked=await new Response(check.stdout).text(),checkError=await new Response(check.stderr).text();
     if (await check.exited) throw new Error(checked+checkError);
     const manifest=JSON.parse(await readFile(join(root,'build/apple-validate/manifest.json'),'utf8'));
-    if (manifest.commit!=='a'.repeat(40) || !checked.includes('release-tools 0.4.0')) throw new Error('Packaged native check or nested CLI preparation failed');
+    if (manifest.commit!=='a'.repeat(40) || !checked.includes('release-tools '+metadata.version)) throw new Error('Packaged native check or nested CLI preparation failed');
     console.log('Installed tarball ran credential-free native validation and nested CLI preparation with fixture toolchains');
 
     const locate=Bun.spawn([process.execPath,'x','--package',server.url.toString()+'release-tools.tgz','sh','-c','command -v release-tools'],{cwd:root,env,stdout:'pipe',stderr:'pipe'});
