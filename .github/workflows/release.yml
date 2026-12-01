@@ -1,0 +1,57 @@
+name: Publish CLI
+on:
+  status:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Main commit to publish after its Crow checks pass
+        required: true
+
+permissions:
+  contents: write
+  statuses: read
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.state == 'success' &&
+       (github.event.context == 'CrowCI push - test' || github.event.context == 'CrowCI push - macos'))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-cli-${{ github.event.sha || inputs.sha }}
+      cancel-in-progress: false
+    env:
+      RELEASE_SHA: ${{ github.event.sha || inputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Verify main commit and Crow checks
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if git rev-list --first-parent HEAD | grep -Fx "$RELEASE_SHA" >/dev/null &&
+             git cat-file -e "$RELEASE_SHA:.github/workflows/release.yml"; then
+            green=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/status" --jq '
+              [.statuses[] | select(.context == "CrowCI push - test" or .context == "CrowCI push - macos")]
+              | length == 2 and all(.[]; .state == "success")')
+            if [[ "$green" == true ]]; then
+              echo 'ready=true' >> "$GITHUB_OUTPUT"
+              git checkout --detach "$RELEASE_SHA"
+              exit 0
+            fi
+          fi
+          echo "Waiting for a main commit with two successful Crow push checks."
+          [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]
+      - uses: oven-sh/setup-bun@v2
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          bun-version: 1.4.5
+      - name: Publish verified package
+        if: steps.gate.outputs.ready == 'true'
+        run: bash scripts/publish-release.sh

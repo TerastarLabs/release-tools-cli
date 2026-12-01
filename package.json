@@ -1,6 +1,6 @@
 {
   "name": "@terastarlabs/release-tools",
-  "version": "0.4.0",
+  "version": "0.0.0-dev",
   "description": "Typed release CLI for Alpha/Beta, Apple, Google Play and Firebase",
   "type": "module",
   "bin": {
@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "test": "bun test",
+    "pack:check": "mkdir -p artifacts && bun pm pack --filename artifacts/release-tools.tgz && bun scripts/package-smoke.ts artifacts/release-tools.tgz",
     "typecheck": "tsc --noEmit",
     "build": "bun build src/cli.ts --target=bun --outfile=dist/cli.js",
     "prepack": "bun run typecheck && bun run build"
