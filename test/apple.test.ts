@@ -1,4 +1,4 @@
-import {describe,test,expect} from 'bun:test';
+import {describe,test,expect} from 'vitest';
 import {generateKeyPairSync,verify} from 'node:crypto';
 import {appleToken,RestApi,HttpError} from '../src/http';
 import {appId,groupId,preflight,inspectApple,testingNotes,distributeApple} from '../src/apple';

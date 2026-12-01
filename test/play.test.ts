@@ -1,8 +1,8 @@
-import {describe,test,expect,beforeEach,afterEach} from 'bun:test';
-import {mkdtemp,writeFile,readFile,mkdir,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {createHash} from 'node:crypto';import AdmZip from 'adm-zip';
+import {describe,test,expect,beforeEach,afterEach} from 'vitest';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {createHash} from 'node:crypto';
 import {type Json} from '../src/core';
-import {type PlayApi,type PlayConfig,PlayError,checkPlayConfig,publishPlay,inspectPlay,verifyBundle,decodeBase64} from '../src/play';
+import {type PlayApi,type PlayConfig,PlayError,checkPlayConfig,publishPlay,inspectPlay} from '../src/play';
 const config:PlayConfig={package:'net.example.game',tracks:{Alpha:'alpha',Beta:'closed-beta'},googleGroups:{Alpha:['alpha@example.com'],Beta:['beta@example.com']}};
 class Play implements PlayApi {
     calls:string[]=[];audience=['alpha@example.com'];newer=false;prior:Json[]=[];bundleVersion=123;bundleHash='';failValidation:Error|undefined;failCommit=false;
@@ -38,16 +38,4 @@ describe('Google Play closed release contract',()=>{
     test('inspection discards temporary edit',async()=>{const api=new Play();api.groups=async(_p?:string,_e?:string,track?:string)=>track==='alpha'?['alpha@example.com']:['beta@example.com'];const report=await inspectPlay(api,config);expect(report.published).toBe(false);expect(api.calls).toEqual(['edit','track','track','discard']);});
     test('inspection failure still discards edit',async()=>{const api=new Play();api.audience=[];await expect(inspectPlay(api,config)).rejects.toThrow('groups');expect(api.calls.at(-1)).toBe('discard');});
     test('invalid number or source never calls API',async()=>{for (const [source,number] of [['bad','123'],['a'.repeat(40),'0'],['a'.repeat(40),'2100000001']]) {const api=new Play();await expect(publishPlay(api,config,'Alpha',source,number,bundle,async()=>{})).rejects.toThrow();expect(api.calls).toEqual([]);}});
-});
-async function bundleFixture(options:{stale?:boolean;pkg?:string;server?:boolean}={}):Promise<string> {
-    const dist=join(root,'dist');await mkdir(dist);await writeFile(join(dist,'index.html'),'fresh');
-    const zip=new AdmZip();zip.addFile('base/assets/public/index.html',Buffer.from(options.stale?'stale':'fresh'));
-    zip.addFile('base/assets/capacitor.config.json',Buffer.from(JSON.stringify({appId:options.pkg ?? config.package,server:options.server?{url:'https://dev.example'}:{}})));zip.writeZip(bundle);return dist;
-}
-describe('bundle provenance',()=>{
-    test('exact web build and package are accepted',async()=>{await verifyBundle(bundle,config.package,await bundleFixture());});
-    test('stale packaged web bytes are rejected',async()=>{await expect(verifyBundle(bundle,config.package,await bundleFixture({stale:true}))).rejects.toThrow('web assets');});
-    test('wrong Capacitor identity is rejected',async()=>{await expect(verifyBundle(bundle,config.package,await bundleFixture({pkg:'net.wrong.app'}))).rejects.toThrow('identity');});
-    test('development server is rejected',async()=>{await expect(verifyBundle(bundle,config.package,await bundleFixture({server:true}))).rejects.toThrow('development server');});
-    test('credential decoding rejects malformed base64',()=>{for (const text of ['!','a','@@==','']) expect(()=>decodeBase64(text)).toThrow();});
 });

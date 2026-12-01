@@ -70,7 +70,6 @@ async function uploadArchive(archive: string, config: AppleConfig, env: Env, api
         await privateFile(key,required(env,'ASC_PRIVATE_KEY'));
         const childEnv={...env};
         delete childEnv.ASC_PRIVATE_KEY;
-        delete childEnv.BWS_ACCESS_TOKEN;
         const exportPlist=join(directory,'ExportOptions.plist');
         await writePlist(exportPlist,{method:'app-store-connect',destination:'upload',signingStyle:'automatic',teamID:required(env,'APPLE_TEAM_ID'),
             manageAppVersionAndBuildNumber:false,uploadSymbols:true,testFlightInternalTestingOnly:env.CHANNEL==='Alpha'});

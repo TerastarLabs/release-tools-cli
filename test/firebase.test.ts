@@ -1,4 +1,4 @@
-import {describe,test,expect} from 'bun:test';
+import {describe,test,expect} from 'vitest';
 import {type FirebaseApi,publishFirebase,firebaseApp,verifyFirebaseTarget} from '../src/firebase';
 import {type Json} from '../src/core';
 const appId='1:123:android:abc',app=firebaseApp(appId);

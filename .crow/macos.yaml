@@ -10,17 +10,8 @@ steps:
       - |
         set -euo pipefail
         export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
-        if ! command -v bun >/dev/null || ! bun -e 'process.exit(Bun.semver.satisfies(Bun.version, ">=1.4.5") ? 0 : 1)'; then
-          directory="$(mktemp -d /var/tmp/release-tools-bun.XXXXXX)"
-          trap 'rm -rf "$directory"' EXIT
-          curl --fail --silent --show-error --location https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip -o "$directory/bun.zip"
-          printf '%s  %s\n' b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 "$directory/bun.zip" | shasum -a 256 -c -
-          mkdir -p "$HOME/.local/bin"
-          unzip -q -j -o "$directory/bun.zip" '*/bun' -d "$HOME/.local/bin"
-        fi
-        hash -r
-        bun --version
-        bun install --frozen-lockfile
-        bun run typecheck
-        bun test
-        bun run pack:check
+        node --version
+        npm ci --no-audit --no-fund
+        npm run typecheck
+        npm test
+        npm run pack:check

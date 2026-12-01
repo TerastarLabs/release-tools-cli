@@ -4,22 +4,22 @@
   "description": "Typed release CLI for Alpha/Beta, Apple, Google Play and Firebase",
   "type": "module",
   "bin": {
-    "release-tools": "dist/cli.js"
+    "release-tools": "dist/cli.cjs"
   },
   "files": [
-    "dist",
+    "dist/cli.cjs",
     "README.md",
     "THIRD_PARTY_NOTICES.txt"
   ],
   "scripts": {
-    "test": "bun test",
-    "pack:check": "mkdir -p artifacts && bun pm pack --filename artifacts/release-tools.tgz && bun scripts/package-smoke.ts artifacts/release-tools.tgz",
+    "test": "vitest run --pool=forks",
+    "pack:check": "node scripts/package-smoke.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/cli.ts --target=bun --outfile=dist/cli.js",
-    "prepack": "bun run typecheck && bun run build"
+    "build": "esbuild src/bin.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/cli.cjs",
+    "prepack": "npm run typecheck && npm run build"
   },
   "engines": {
-    "bun": ">=1.4.5"
+    "node": ">=22.12.0"
   },
   "repository": {
     "type": "git",
@@ -29,14 +29,15 @@
     "access": "public"
   },
   "devDependencies": {
-    "@types/adm-zip": "0.5.8",
-    "@types/bun": "1.4.5",
     "@types/plist": "3.0.5",
     "typescript": "7.0.2",
     "@googleapis/androidpublisher": "42.3.1",
     "@googleapis/firebaseappdistribution": "18.0.1",
-    "adm-zip": "0.6.1",
     "google-auth-library": "11.3.4",
-    "plist": "5.1.2"
+    "plist": "5.1.2",
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
   }
 }
