@@ -2,7 +2,7 @@ import {describe,test,expect} from 'vitest';
 import {generateKeyPairSync,verify} from 'node:crypto';
 import {appleToken,RestApi,HttpError} from '../src/http';
 import {appId,groupId,preflight,inspectApple,testingNotes,distributeApple} from '../src/apple';
-import {Apple,Github,config,env,noPause} from './fixtures';
+import {Apple,Github,config,env,noPause,pull} from './fixtures';
 describe('Apple API and distribution',()=>{
     test('JWT signs an ES256 P1363 signature',()=>{
         const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -28,11 +28,39 @@ describe('Apple API and distribution',()=>{
     test('external group cannot masquerade as internal',async()=>{const api=new Apple();api.internal=false;await expect(groupId(api,'123',env)).rejects.toThrow('group type');});
     test('automatic distribution is rejected',async()=>{const api=new Apple();api.automatic=true;await expect(groupId(api,'123',env)).rejects.toThrow('automatic');});
     test('inspection performs no writes',async()=>{const api=new Apple();expect((await inspectApple(api,config)).appId).toBe('123');expect(api.writes).toEqual([]);});
-    test('recovery of assigned build does not assign twice',async()=>{const api=new Apple();api.assigned=true;await distributeApple(api,new Github(),config,env,noPause);expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds'))).toHaveLength(0);});
-    test('processed build is assigned to configured group',async()=>{const api=new Apple();const result=await distributeApple(api,new Github(),config,env,noPause);expect(result.assigned).toBe(true);expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds'))).toHaveLength(1);});
+    test('recovery of assigned build does not assign twice',async()=>{const api=new Apple();api.assigned=true;api.externalAssigned=true;await distributeApple(api,new Github(),config,env,noPause);expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds'))).toHaveLength(0);});
+    test('Beta deployments reach internal Beta and external Testers and submit beta review',async()=>{
+        const api=new Apple();const result=await distributeApple(api,new Github(),config,
+            {...env,CI_PIPELINE_EVENT:'deployment',CI_PIPELINE_DEPLOY_TARGET:'beta'},noPause);
+        expect(result.assigned).toBe(true);
+        expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds')).map(x=>x.path)).toEqual([
+            'betaGroups/g/relationships/builds','betaGroups/external/relationships/builds']);
+        expect(api.writes.some(x=>x.method==='POST' && x.path==='betaAppReviewSubmissions')).toBe(true);
+    });
+    test('Beta requires the external Testers group before making writes',async()=>{
+        const api=new Apple(),all=api.all.bind(api);
+        api.all=async path=>(await all(path)).filter(item=>item.id!=='external');
+        await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('Testers');
+        expect(api.writes).toEqual([]);
+    });
+    test('Alpha assigns only the internal group and never submits external review',async()=>{
+        const api=new Apple(),all=api.all.bind(api);
+        api.all=async path=>(await all(path)).filter(item=>item.id!=='external').map(item=>
+            item.id==='g'?{...item,attributes:{...item.attributes,name:'Alpha'}}:item);
+        await distributeApple(api,new Github([pull()]),config,{...env,CHANNEL:'Alpha',PR_NUMBER:'7',
+            CI_PIPELINE_EVENT:'deployment',CI_PIPELINE_DEPLOY_TARGET:'alpha'},noPause);
+        expect(api.writes.filter(x=>x.path.endsWith('/relationships/builds')).map(x=>x.path)).toEqual(['betaGroups/g/relationships/builds']);
+        expect(api.writes.some(x=>x.path.includes('betaAppReview'))).toBe(false);
+    });
+    test('recovery keeps an existing external beta review submission',async()=>{
+        const api=new Apple(),request=api.request.bind(api);api.assigned=true;api.externalAssigned=true;
+        api.request=async(method,path,body)=>path.endsWith('/betaAppReviewSubmission')?{data:{id:'review'}}:request(method,path,body);
+        await distributeApple(api,new Github(),config,env,noPause);
+        expect(api.writes.some(x=>x.path==='betaAppReviewSubmissions')).toBe(false);
+    });
     test('compliance failure never manufactures an answer',async()=>{const api=new Apple();api.ready=false;await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('export compliance');expect(api.writes).toEqual([]);});
     test('rejected upload is not distributed',async()=>{const api=new Apple();api.processing='INVALID';await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('rejected');expect(api.writes).toEqual([]);});
-    test('group propagation 404 is retried with fresh guard',async()=>{const api=new Apple(),original=api.request.bind(api);let writes=0;api.request=async(method,path,body)=>{if (path.endsWith('/relationships/builds') && writes++===0) throw new HttpError(404,'not propagated');return original(method,path,body);};await distributeApple(api,new Github(),config,env,noPause);expect(writes).toBe(2);});
+    test('group propagation 404 is retried with fresh guard',async()=>{const api=new Apple(),original=api.request.bind(api);let writes=0;api.request=async(method,path,body)=>{if (path.endsWith('/relationships/builds') && writes++===0) throw new HttpError(404,'not propagated');return original(method,path,body);};await distributeApple(api,new Github(),config,env,noPause);expect(writes).toBe(3);});
     test('group auth failure is never retried',async()=>{const api=new Apple(),original=api.request.bind(api);let writes=0;api.request=async(method,path,body)=>{if (path.endsWith('/relationships/builds')) {writes++;throw new HttpError(403,'forbidden');}return original(method,path,body);};await expect(distributeApple(api,new Github(),config,env,noPause)).rejects.toThrow('forbidden');expect(writes).toBe(1);});
     test('notes extract requested test section',()=>{const text=testingNotes({title:'Try it',body:'## What to test\r\n<!-- hint -->\nPress button.\n## Details\nOther'});expect(text).toContain('Press button.');expect(text).not.toContain('Other');expect(text).not.toContain('hint');});
     test('notes use a descriptive title or the exact fallback',()=>{

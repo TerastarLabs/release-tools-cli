@@ -20,7 +20,7 @@ export async function groupId(api: Api, app: string, env: Env, external = false)
         throw new Error('Wrong tester group type or automatic distribution enabled');
     return found[0].id;
 }
-export const isExternal = (env: Env) => env.CI_PIPELINE_EVENT==='release' && env.CHANNEL==='Beta';
+export const isExternal = (env: Env) => env.CHANNEL==='Beta';
 export async function preflight(api: Api, gh: Api, config: AppleConfig, env: Env): Promise<[string,string]> {
     await guard(gh,env);
     const app = await appId(api,config), group = await groupId(api,app,env);
