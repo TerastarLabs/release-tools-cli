@@ -52,7 +52,7 @@ export async function publishFirebase(api:FirebaseApi,appId:string,path:string,c
     const release=operation.response?.release;
     if (!release?.name?.startsWith(app+'/releases/')) throw new Error('Firebase returned a different app identity');
     await check();await api.notes(release.name,notes);await check();
-    await api.distribute(release.name,[channel==='Alpha'?'alpha':'beta']);
+    await api.distribute(release.name,channel==='Alpha'?['alpha']:['beta','testers']);
     return {appId,release:release.name,channel,distributed:true};
 }
 export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json> {

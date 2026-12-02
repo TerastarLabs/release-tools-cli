@@ -39,8 +39,9 @@ upgrading from 0.3, which read the app ID from the environment.
 
 Use `apple inspect --config <path>` for another config. Explicit legacy JSON configs and
 repositories still using `apple/app.json` or `play/app.json` remain supported.
-External TestFlight distribution requires an external group named `Testers`.
-Internal distribution uses the channel name. TestFlight notes use tester instructions
+Beta TestFlight builds go to both the internal `Beta` group and the external
+`Testers` group, including submission for beta review when required. Alpha builds
+go only to the internal `Alpha` group. TestFlight notes use tester instructions
 in the associated PR, a descriptive PR title, or the generic update message.
 Google's default `beta` track is open
 testing and is rejected.
@@ -70,7 +71,8 @@ The caller supplies environment variables for the selected command. For example,
 | Google Play upload | `GH_TOKEN`, `PLAY_PUBLISHER_JSON`, `VERSION_CODE` matching the supplied signed AAB |
 | Firebase upload | `GH_TOKEN`, `FIREBASE_SERVICE_ACCOUNT` with App Distribution Admin access |
 
-Signing keystores belong to the Android build step. A Firebase deployment needs the corresponding `alpha` or `beta` tester group provisioned in the target project.
+Signing keystores belong to the Android build step. Firebase needs `alpha`, `beta`,
+and `testers` group aliases provisioned in the target project.
 
 ## Versions, provenance, and recovery
 
@@ -89,8 +91,9 @@ it never builds or reuploads. Existing uploads keep their original versions.
 The app stamps its Android version code before signing. Play checks the returned
 version code and bundle digest, source, closed track, and approved audiences.
 An ambiguous commit is never automatically retried. Firebase uploads a tester
-APK, polls processing, checks returned app identity, and distributes only to the
-selected group. Store uploads remain independent.
+APK, polls processing, checks returned app identity, and distributes Alpha to
+`alpha` and Beta to both `beta` and `testers`. Provision those Firebase group
+aliases before adopting this version. Store uploads remain independent.
 
 ## Publishing
 

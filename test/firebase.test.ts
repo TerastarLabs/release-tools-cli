@@ -11,7 +11,7 @@ class Firebase implements FirebaseApi {
     async distribute(_name:string,groups:string[]){this.calls.push('distribute');this.group=groups;}
 }
 describe('Firebase typed distribution',()=>{
-    for (const [channel,group] of [['Alpha','alpha'],['Beta','beta']] as const) test(channel+' reaches only its tester group',async()=>{const api=new Firebase();await publishFirebase(api,appId,'app.apk',channel,'notes',async()=>{},async()=>{});expect(api.group).toEqual([group]);});
+    for (const [channel,groups] of [['Alpha',['alpha']],['Beta',['beta','testers']]] as const) test(channel+' reaches its tester groups',async()=>{const api=new Firebase();await publishFirebase(api,appId,'app.apk',channel,'notes',async()=>{},async()=>{});expect(api.group).toEqual(groups);});
     test('pending upload is polled',async()=>{const api=new Firebase();api.pending=true;await publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{},async()=>{});expect(api.calls).toContain('poll');});
     test('changed source stops before upload',async()=>{const api=new Firebase();await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{throw new Error('candidate changed');})).rejects.toThrow('changed');expect(api.calls).toEqual([]);});
     test('changed source after processing prevents distribution',async()=>{const api=new Firebase();let count=0;await expect(publishFirebase(api,appId,'app.apk','Alpha','notes',async()=>{if (++count===2)throw new Error('candidate changed');})).rejects.toThrow();expect(api.calls).not.toContain('distribute');});

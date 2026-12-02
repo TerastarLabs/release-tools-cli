@@ -19,18 +19,23 @@ export class Github implements Api {
 }
 export class Apple implements Api {
     writes:{method:string;path:string;body?:Json}[]=[];
-    assigned=false; ready=true; automatic=false; internal=true; app='123'; processing='VALID';
+    assigned=false; externalAssigned=false; ready=true; automatic=false; internal=true; app='123'; processing='VALID';
     async all(path:string):Promise<any[]> {
         if (path.startsWith('apps?')) return [{id:this.app}];
-        if (path.endsWith('/betaGroups')) return [{id:'g',attributes:{name:'Beta',isInternalGroup:this.internal,hasAccessToAllBuilds:this.automatic}}];
+        if (path.endsWith('/betaGroups')) return [{id:'g',attributes:{name:'Beta',isInternalGroup:this.internal,hasAccessToAllBuilds:this.automatic}},
+            {id:'external',attributes:{name:'Testers',isInternalGroup:false}}];
         if (path.startsWith('builds?')) return [{id:'b',attributes:{processingState:this.processing}}];
         if (path.endsWith('/betaBuildLocalizations')) return [];
-        if (path.endsWith('/builds')) return this.assigned ? [{id:'b'}] : [];
+        if (path.endsWith('/builds')) return (path.includes('/external/')?this.externalAssigned:this.assigned) ? [{id:'b'}] : [];
         throw new Error(path);
     }
     async request(method:string,path:string,body?:Json):Promise<any> {
         if (path.endsWith('/buildBetaDetail')) return {data:{attributes:{internalBuildState:this.ready?'READY_FOR_BETA_TESTING':'MISSING_EXPORT_COMPLIANCE'}}};
-        this.writes.push({method,path,body});if (path.endsWith('/relationships/builds')) this.assigned=true;return {};
+        this.writes.push({method,path,body});
+        if (path.endsWith('/relationships/builds')) {
+            if (path.includes('/external/')) this.externalAssigned=true;else this.assigned=true;
+        }
+        return {};
     }
 }
 export const noPause=async()=>{};
