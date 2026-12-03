@@ -10,11 +10,33 @@ export interface FirebaseConfig {
     appId: string;
 }
 
+function googleDiagnostic(error: Json): string {
+    const details = Array.isArray(error.details) ? error.details.flatMap(item => [
+        item?.reason, item?.localizedMessage?.message, item?.description, item?.message,
+        ...(Array.isArray(item?.fieldViolations) ? item.fieldViolations.map((v: Json) => [v?.field, v?.description].filter(Boolean).join(': ')) : []),
+    ]) : [];
+    return [error.code, error.status, error.message, ...details].filter(Boolean).join(' — ');
+}
+
+async function firebaseRequest<T>(action: string, request: () => Promise<T>): Promise<T> {
+    try {
+        return await request();
+    } catch (cause) {
+        const response = (cause as Json | null)?.response;
+        const error = response?.data?.error;
+        const diagnostic = googleDiagnostic({
+            ...error, code: response?.status ?? error?.code,
+            message: error?.message ?? (cause instanceof Error ? cause.message : String(cause)),
+        });
+        throw new Error(`Firebase ${action}: ${diagnostic}`, {cause});
+    }
+}
+
 export async function verifyFirebaseTarget(config: FirebaseConfig, lookup: (url: string) => Promise<Json>): Promise<void> {
     firebaseApp(config.appId);
     const project = encodeURIComponent(config.projectId);
     const app = encodeURIComponent(config.appId);
-    const registration = await lookup(`https://firebase.googleapis.com/v1beta1/projects/${project}/androidApps/${app}`);
+    const registration = await firebaseRequest(`registration lookup for ${config.projectId}/${config.appId}`, () => lookup(`https://firebase.googleapis.com/v1beta1/projects/${project}/androidApps/${app}`));
     if (registration.projectId !== config.projectId || registration.appId !== config.appId)
         throw new Error('Firebase Android registration does not match firebase.projectId and firebase.appId');
 }
@@ -42,17 +64,18 @@ export function firebaseApp(appId:string):string {
 }
 export async function publishFirebase(api:FirebaseApi,appId:string,path:string,channel:'Alpha'|'Beta',notes:string,
     check:()=>Promise<void>,pause:(ms:number)=>Promise<unknown>=sleep):Promise<Json> {
-    const app=firebaseApp(appId);await check();let operation=await api.upload(app,path);
+    const app=firebaseApp(appId);await check();let operation=await firebaseRequest(`APK upload for ${app}`, () => api.upload(app,path));
     for (let attempt=0;!operation.done && attempt<120;attempt++) {
         if (!operation.name?.startsWith(app+'/')) throw new Error('Firebase returned an unexpected operation name');
-        await pause(5000);operation=await api.operation(operation.name);
+        await pause(5000);operation=await firebaseRequest(`poll ${operation.name}`, () => api.operation(operation.name));
     }
     if (!operation.done) throw new Error('Firebase upload processing timed out');
-    if (operation.error) throw new Error('Firebase upload rejected: '+(operation.error.message ?? operation.error.code));
+    if (operation.error) throw new Error('Firebase upload rejected: '+googleDiagnostic(operation.error));
     const release=operation.response?.release;
     if (!release?.name?.startsWith(app+'/releases/')) throw new Error('Firebase returned a different app identity');
-    await check();await api.notes(release.name,notes);await check();
-    await api.distribute(release.name,channel==='Alpha'?['alpha']:['beta','testers']);
+    await check();await firebaseRequest(`update notes for ${release.name}`, () => api.notes(release.name,notes));await check();
+    const groups = channel==='Alpha' ? ['alpha'] : ['beta','testers'];
+    await firebaseRequest(`distribute ${release.name} to ${groups.join(', ')}`, () => api.distribute(release.name,groups));
     return {appId,release:release.name,channel,distributed:true};
 }
 export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json> {

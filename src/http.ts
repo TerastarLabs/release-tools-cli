@@ -27,7 +27,18 @@ export class RestApi implements Api {
                 if (method === 'GET' && [429,500,502,503,504].includes(response.status) && attempt<4) {
                     await this.pause(Math.min(30,2**attempt)*1000); continue;
                 }
-                throw new HttpError(response.status, `${method} ${new URL(url).pathname}: HTTP ${response.status}`);
+                let message = `${method} ${new URL(url).pathname}: HTTP ${response.status}`;
+                if (new URL(url).hostname === 'api.appstoreconnect.apple.com') {
+                    const payload = await response.json().catch(() => null);
+                    if (Array.isArray(payload?.errors)) {
+                        for (const error of payload.errors) {
+                            const fields = [error?.code, error?.title, error?.detail, error?.source?.pointer, error?.source?.parameter];
+                            const diagnostic = fields.filter(field => typeof field === 'string' && field).join(' — ');
+                            if (diagnostic) message += '\n' + diagnostic;
+                        }
+                    }
+                }
+                throw new HttpError(response.status, message);
             }
             const raw = await response.text(); return raw ? JSON.parse(raw) : {};
         }

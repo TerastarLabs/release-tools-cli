@@ -30,3 +30,10 @@ test('configured Firebase project and Android registration must agree before bui
         await expect(verifyFirebaseTarget(target, async () => wrong)).rejects.toThrow('does not match');
     }
 });
+
+test('registration failure identifies the target and Google diagnostic', async () => {
+    const error = {status:'NOT_FOUND', message:'Requested entity was not found.'};
+    await expect(verifyFirebaseTarget({projectId:'example',appId}, async () => {
+        throw Object.assign(new Error('lookup failed'), {response:{status:404,data:{error}}});
+    })).rejects.toThrow(`registration lookup for example/${appId}: 404 — NOT_FOUND — Requested entity was not found.`);
+});

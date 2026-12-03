@@ -69,3 +69,12 @@ describe('Apple API and distribution',()=>{
             expect(testingNotes(pull)).toBe('This update includes bug fixes and performance improvements.');
     });
 });
+
+test('review rejection includes Apple diagnostics and the HTTP status', async () => {
+    const errors = [{code:'INVALID', title:'Invalid submission', detail:'Missing review contact'}];
+    const api = new RestApi('https://api.appstoreconnect.apple.com/v1/', () => 'token',
+        async () => Response.json({errors}, {status:422}));
+    await expect(api.request('POST','betaAppReviewSubmissions',{})).rejects.toMatchObject({
+        status:422, message:expect.stringContaining('INVALID — Invalid submission — Missing review contact'),
+    });
+});
