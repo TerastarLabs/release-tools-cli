@@ -18,6 +18,8 @@ release-tools apple recover
 release-tools apple inspect
 release-tools play upload --artifact build/game.aab
 release-tools firebase upload --artifact build/game.apk
+release-tools sim run --device "iPhone 17" -- <test command>
+release-tools sim acquire|release|status|reap
 ```
 
 ## App configuration and routing
@@ -105,3 +107,40 @@ pin the published tarball and its integrity in their lockfiles.
 
 To retry an interrupted publication, rerun the GitHub Actions release job or
 dispatch it with the main commit SHA. A retry reuses that commit’s tag.
+
+## Test simulators
+
+`release-tools sim` leases iOS simulators from a shared pool on the Mac it runs on, so
+parallel CI jobs and agents each get a clean device without creating one per run.
+
+```sh
+# Lease, run, then erase and return the device, whatever the command's outcome.
+release-tools sim run --device "iPhone 17" -- \
+  sh -c 'xcodebuild test -scheme App -destination "id=$RELEASE_TOOLS_SIM_UDID"'
+
+# Long sessions: hold a device until released or the hold expires (default 2h).
+release-tools sim acquire --device "iPhone 17" --hold 4h   # prints {"udid":…}
+release-tools sim release <udid>
+
+release-tools sim status                # devices, leases and holders
+release-tools sim reap --idle 7d        # run daily: shrink the pool
+```
+
+- **The pool grows on demand.** If no free device matches the device type and iOS runtime,
+  a new one is created (`rt-pool iPhone 17 #N`). There is no fixed size.
+- **Clean on every lease.** Release shuts the device down and runs `simctl erase`. A lease
+  whose holder exited or whose hold expired is reclaimed, and the device is erased before
+  it is handed out again.
+- **`reap` shrinks the pool.** It deletes free devices unused for longer than `--idle`
+  (default 7d), devices whose runtime Xcode no longer has, and records of devices
+  deleted by hand. Schedule it daily on each Mac that runs simulators.
+- **`--device`** takes a device type name or identifier; it falls back to
+  `RELEASE_TOOLS_SIM_DEVICE`. `--runtime` accepts `27.2`, `iOS 27.2` or a runtime
+  identifier and defaults to the newest iOS runtime that supports the device.
+- **`acquire --pid <pid>`** ties a lease to a long-lived process so it is reclaimed as soon
+  as that process exits. Without it, only the hold time bounds the lease. `sim run` ties
+  its lease to itself.
+- Pool devices live in Xcode's default device set, because `xcodebuild` cannot target devices
+  in a custom set. Pool state and its lock live in
+  `~/Library/Application Support/release-tools/simulators` (override with
+  `RELEASE_TOOLS_SIM_HOME`). Do not create test simulators with `simctl create`; lease them.
