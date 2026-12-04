@@ -7,7 +7,7 @@ import {extname,join} from 'node:path';
 
 export type Env = Record<string, string | undefined>;
 export type Json = Record<string, any>;
-export interface RunOptions {env?: Env; cwd?: string; capture?: boolean; allowFailure?: boolean}
+export interface RunOptions {env?: Env; cwd?: string; capture?: boolean; allowFailure?: boolean; quiet?: boolean}
 export type Runner = (args: string[], options?: RunOptions) => Promise<string>;
 const children=new Set<ChildProcess>();
 const privateDirectories=new Set<string>();
@@ -19,7 +19,7 @@ export const run: Runner = async (args, options = {}) => {
     const [command, ...parameters] = args;
     const child = spawn(command, parameters, {
         cwd: options.cwd, env: options.env ?? process.env,
-        stdio: ['ignore', options.capture ? 'pipe' : 'inherit', 'inherit'],
+        stdio: ['ignore', options.capture ? 'pipe' : 'inherit', options.quiet ? 'ignore' : 'inherit'],
     });
     const chunks: Buffer[] = [];
     child.stdout?.on('data', chunk => chunks.push(chunk));
