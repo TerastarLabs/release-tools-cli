@@ -78,9 +78,10 @@ export async function publishFirebase(api:FirebaseApi,appId:string,path:string,c
     await firebaseRequest(`distribute ${release.name} to ${groups.join(', ')}`, () => api.distribute(release.name,groups));
     return {appId,release:release.name,channel,distributed:true};
 }
-export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json> {
+export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json | null> {
     await checkArtifact(artifact, '.apk');
-    const selection=await candidate(gh,env);if (!selection[0]) throw new Error('No current deployment candidate');
+    const selection=await candidate(gh,env);
+    if (!selection[0]) return null;
     env=selectedEnv(env,selection);
     const credentials=credentialJson(required(env,'FIREBASE_SERVICE_ACCOUNT'),'Firebase');
     const auth = serviceAccount(credentials, 'https://www.googleapis.com/auth/cloud-platform');
