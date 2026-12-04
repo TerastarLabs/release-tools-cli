@@ -1,6 +1,9 @@
 import {describe,test,expect} from 'vitest';
-import {type FirebaseApi,publishFirebase,firebaseApp,verifyFirebaseTarget} from '../src/firebase';
-import {type Json} from '../src/core';
+import {type FirebaseApi,publishFirebase,firebaseUpload,firebaseApp,verifyFirebaseTarget} from '../src/firebase';
+import {type Json,withPrivateDir} from '../src/core';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {Github,env} from './fixtures';
 const appId='1:123:android:abc',app=firebaseApp(appId);
 class Firebase implements FirebaseApi {
     calls:string[]=[];group:string[]=[];pending=false;wrong=false;error=false;
@@ -36,4 +39,13 @@ test('registration failure identifies the target and Google diagnostic', async (
     await expect(verifyFirebaseTarget({projectId:'example',appId}, async () => {
         throw Object.assign(new Error('lookup failed'), {response:{status:404,data:{error}}});
     })).rejects.toThrow(`registration lookup for example/${appId}: 404 — NOT_FOUND — Requested entity was not found.`);
+});
+
+test('a superseded Alpha deployment skips Firebase before authenticating', async () => {
+    await withPrivateDir(async directory => {
+        const apk = join(directory, 'app.apk');
+        await writeFile(apk, 'fixture');
+        const deployment = {...env, CI_PIPELINE_EVENT:'deployment', CI_PIPELINE_DEPLOY_TARGET:'alpha'};
+        await expect(firebaseUpload({projectId:'example',appId}, deployment, new Github(), apk)).resolves.toBeNull();
+    });
 });
