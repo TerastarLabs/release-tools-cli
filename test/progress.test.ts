@@ -47,6 +47,15 @@ test('one comment carries the commit, both tester results, timestamps and workfl
         expect(list[0].body).toContain(value);
     expect(Buffer.from(list[0].body.split(' ')[2],'base64').toString()).not.toContain('secret');
 });
+test('tied timestamps cannot hide completion or regress to an earlier phase',async()=>{
+    const clock=vi.spyOn(Date,'now').mockReturnValue(1700000000000);
+    try {
+        const {gh,list}=fixture();
+        for (const phase of ['building','uploading','processing','ready','building'] as const)
+            await update(gh,job,phase,{},instant);
+        expect(list[0].body).toContain('Ready for testers');
+    } finally {clock.mockRestore();}
+});
 test('later deployment and retry cannot be overwritten by an older failure',async()=>{
     const {gh,deployment,list}=fixture();
     await update(gh,{...job,CI_WORKFLOW_NUMBER:'9'},'ready',{},instant);

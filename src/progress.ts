@@ -92,13 +92,17 @@ async function comments(gh:Api,path:string,owner:number):Promise<Json[]> {
     }
 }
 
+// A workflow retry gets a higher PID. Within one attempt the clock may tie
+// or move backwards, but a terminal result always supersedes processing.
+const rank:Record<Phase,number> = {building:1,uploading:2,processing:3,
+    ready:4,distributed:4,submitted:4,draft:4,skipped:4,failed:4};
 function merge(target:Snapshot, incoming:Snapshot) {
     if (incoming.deployment!==target.deployment) return;
     for (const key of Object.keys(platforms) as Platform[]) {
         const a=target.rows[key], b=incoming.rows[key];
         if (!b) continue;
-        if (!a || b.run>a.run || (b.run===a.run && (b.workflow>a.workflow ||
-            (b.workflow===a.workflow && b.at>=a.at)))) target.rows[key]=b;
+        if (!a || (b.run-a.run || b.workflow-a.workflow || rank[b.phase]-rank[a.phase] || b.at-a.at)>0)
+            target.rows[key]=b;
     }
 }
 
