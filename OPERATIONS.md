@@ -50,6 +50,8 @@ testing and is rejected.
 Google Play and Firebase use their official typed Google API clients. Apple uses
 App Store Connect REST endpoints with ES256 JWT authentication.
 
+Before creating an Alpha deployment, `deploy alpha` checks GitHub for an existing Alpha deployment in the same repository at the same SHA. It skips any previous request, including a failed one. Retry the downstream job to recover. Concurrent requests can race because lookup and creation are separate operations.
+
 `deploy alpha` selects the exact current head of an open same-repository PR
 carrying the exact `alpha` label. `deploy beta` selects current main on a push
 only when no open PR carries `alpha`, including drafts and forks. Removing the

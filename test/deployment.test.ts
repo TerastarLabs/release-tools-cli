@@ -28,3 +28,56 @@ describe('deployment contract',()=>{
     });
     test('ineligible producer writes nothing',async()=>{expect(await deploy(new Github([pull()]),env,'beta')).toBeNull();});
 });
+
+describe('Alpha deployment history', () => {
+    const alpha = {...env, CI_PIPELINE_EVENT:'pull_request_edited', CI_COMMIT_PULL_REQUEST:'7'};
+    function fixture() {
+        const pr = {...pull(), state:'open'};
+        const history: Json[] = [];
+        const api = new Github([pr]);
+        const original = api.request.bind(api);
+        api.request = async (method,path,body) => {
+            if (method === 'GET' && path === `repos/org/pilot/deployments?environment=alpha&sha=${pr.head.sha}&per_page=1`)
+                return history.filter(d => d.sha === pr.head.sha && d.environment === 'alpha');
+            if (method === 'POST' && path === 'repos/org/pilot/deployments') {
+                const deployment = {id:history.length+1, sha:body!.ref, environment:body!.environment};
+                history.push(deployment);
+                return deployment;
+            }
+            return original(method,path,body);
+        };
+        return {api,pr,history};
+    }
+    test('edits, re-labelling and retries reuse the same SHA, a new head can deploy', async () => {
+        const {api,pr,history} = fixture();
+        history.push({environment:'beta',sha});
+        await deploy(api,alpha,'alpha');
+        expect(await deploy(api,alpha,'alpha')).toBeNull();
+        pr.labels = [];
+        await deploy(api,alpha,'alpha');
+        pr.labels = [{name:'alpha'}];
+        await deploy(api,alpha,'alpha');
+        pr.head.sha = 'b'.repeat(40);
+        await deploy(api,{...alpha,CI_COMMIT_SHA:pr.head.sha},'alpha');
+        expect(history.filter(d=>d.environment==='alpha').map(d=>d.sha)).toEqual([sha,pr.head.sha]);
+    });
+    test('a fork does not reach deployment history or creation', async () => {
+        const {api,pr} = fixture();
+        pr.head.repo.full_name = 'another/pilot';
+        api.request = async (_,path) => {
+            expect(path).toContain('/pulls?state=open');
+            return [pr];
+        };
+        expect(await deploy(api,alpha,'alpha')).toBeNull();
+    });
+    test('a failed history lookup fails closed', async () => {
+        const {api,history} = fixture();
+        const request = api.request;
+        api.request = async (method,path,body) => {
+            if (path.includes('/deployments?')) throw new Error('history unavailable');
+            return request(method,path,body);
+        };
+        await expect(deploy(api,alpha,'alpha')).rejects.toThrow('history unavailable');
+        expect(history).toEqual([]);
+    });
+});

@@ -39,6 +39,17 @@ export async function deploy(api: Api, env: Env, channel: 'alpha'|'beta'): Promi
     const selected = await candidate(api,env);
     if (selected[0].toLowerCase()!==channel) {console.log(`No eligible ${channel} deployment`);return null;}
     const [name,sha,pr] = selected;
+    if (channel === 'alpha') {
+        if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid Alpha head');
+        const existing = await api.request('GET',`repos/${required(env,'CI_REPO')}/deployments?environment=alpha&sha=${sha}&per_page=1`);
+        if (!Array.isArray(existing)) throw new Error('Invalid deployment history');
+        if (existing.length) {
+            if (existing[0].sha !== sha || existing[0].environment !== 'alpha')
+                throw new Error('Unexpected deployment history');
+            console.log(`Alpha already requested for ${sha}`);
+            return null;
+        }
+    }
     const result = await api.request('POST',`repos/${required(env,'CI_REPO')}/deployments`,{
         ref:sha, environment:channel, auto_merge:false, required_contexts:[], production_environment:false,
         description:`${name} from ${pr ? 'PR #'+pr : 'main'}`,payload:{pr_number:pr,source_pipeline:env.CI_PIPELINE_NUMBER ?? ''}});
