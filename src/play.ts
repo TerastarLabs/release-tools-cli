@@ -1,3 +1,4 @@
+import {report} from './progress';
 import {createReadStream} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -46,7 +47,7 @@ export function checkPlayConfig(config:PlayConfig):void {
         throw new Error('Alpha and Beta require distinct closed tracks');
 }
 const hash=(data:Uint8Array)=>createHash('sha256').update(data).digest('hex');
-export async function publishPlay(api:PlayApi,config:PlayConfig,channel:'Alpha'|'Beta',source:string,number:string,bundle:string,check:()=>Promise<void>):Promise<Json> {
+export async function publishPlay(api:PlayApi,config:PlayConfig,channel:'Alpha'|'Beta',source:string,number:string,bundle:string,check:()=>Promise<void>,processing?:()=>Promise<void>):Promise<Json> {
     checkPlayConfig(config);
     if (!config.tracks[channel] || !/^[0-9a-f]{40}$/.test(source)) throw new Error('Invalid release selection');
     if (!/^[1-9][0-9]*$/.test(number) || Number(number)>2100000000) throw new Error('Invalid version code');
@@ -63,6 +64,7 @@ export async function publishPlay(api:PlayApi,config:PlayConfig,channel:'Alpha'|
     if (prior && prior.sha256!==digest) throw new Error('Version code already belongs to a different bundle; preserve original artifact');
     const result=prior ?? await api.upload(pkg,edit,bundle);
     if (String(result.versionCode)!==number || result.sha256!==digest) throw new Error('Google returned a different bundle identity');
+    await processing?.();
     await check();
     const payload={track,releases:[{name:`${channel} ${source.slice(0,12)}`,versionCodes:[number],status:'completed',releaseNotes:[{language:'en-US',text:`${channel} · ${source}`}]}]};
     await api.setTrack(pkg,edit,track,payload);let status='completed';
@@ -98,7 +100,7 @@ export async function playUpload(config: PlayConfig, env: Env, gh: Api, bundle: 
     const manifest = {package: config.package, channel, source, versionCode: Number(versionCode),
         sha256: hash(await readFile(bundle)), committed: false};
     await writeJson('play-manifest.json', manifest);
-    const result = await publishPlay(googlePlay(credentials), config, channel, source, versionCode, bundle, check);
+    const result = await publishPlay(googlePlay(credentials), config, channel, source, versionCode, bundle, check, ()=>report(env,'processing',{versionCode}));
     result.committed = true;
     await writeJson('play-manifest.json', result);
     return result;

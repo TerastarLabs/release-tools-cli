@@ -1,3 +1,4 @@
+import {report} from './progress';
 import {createReadStream} from 'node:fs';
 import {basename} from 'node:path';
 import {firebaseappdistribution,type firebaseappdistribution_v1} from '@googleapis/firebaseappdistribution';
@@ -63,8 +64,9 @@ export function firebaseApp(appId:string):string {
     return `projects/${match[1]}/apps/${appId}`;
 }
 export async function publishFirebase(api:FirebaseApi,appId:string,path:string,channel:'Alpha'|'Beta',notes:string,
-    check:()=>Promise<void>,pause:(ms:number)=>Promise<unknown>=sleep):Promise<Json> {
+    check:()=>Promise<void>,pause:(ms:number)=>Promise<unknown>=sleep, processing?:()=>Promise<void>):Promise<Json> {
     const app=firebaseApp(appId);await check();let operation=await firebaseRequest(`APK upload for ${app}`, () => api.upload(app,path));
+    await processing?.();
     for (let attempt=0;!operation.done && attempt<120;attempt++) {
         if (!operation.name?.startsWith(app+'/')) throw new Error('Firebase returned an unexpected operation name');
         await pause(5000);operation=await firebaseRequest(`poll ${operation.name}`, () => api.operation(operation.name));
@@ -76,7 +78,7 @@ export async function publishFirebase(api:FirebaseApi,appId:string,path:string,c
     await check();await firebaseRequest(`update notes for ${release.name}`, () => api.notes(release.name,notes));await check();
     const groups = channel==='Alpha' ? ['alpha'] : ['beta','testers'];
     await firebaseRequest(`distribute ${release.name} to ${groups.join(', ')}`, () => api.distribute(release.name,groups));
-    return {appId,release:release.name,channel,distributed:true};
+    return {appId,release:release.name,channel,distributed:true,buildVersion:release.buildVersion,testingUri:release.testingUri};
 }
 export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifact:string):Promise<Json | null> {
     await checkArtifact(artifact, '.apk');
@@ -87,5 +89,5 @@ export async function firebaseUpload(config:FirebaseConfig,env:Env,gh:Api,artifa
     const auth = serviceAccount(credentials, 'https://www.googleapis.com/auth/cloud-platform');
     await verifyFirebaseTarget(config, async url => (await auth.request<Json>({url, timeout: 30_000})).data);
     return publishFirebase(googleFirebase(credentials),config.appId,artifact,selection[0] as 'Alpha'|'Beta',
-            `${selection[0]} · ${selection[1]}${selection[2]?' · PR #'+selection[2]:''}`,()=>guard(gh,env));
+            `${selection[0]} · ${selection[1]}${selection[2]?' · PR #'+selection[2]:''}`,()=>guard(gh,env),sleep,()=>report(env,'processing'));
 }
