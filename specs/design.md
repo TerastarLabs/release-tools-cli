@@ -2,7 +2,7 @@
 
 The app repository supplies the workflow, source commit and platform identity. The CLI owns the shared channel rules and store checks so the same release decision applies across apps. A GitHub deployment records the chosen SHA. Rechecking eligibility before upload narrows the interval in which a label or head change can invalidate that decision.
 
-Alpha runs from a scheduled main checkout. A scan groups eligible same-repository PRs by head SHA. It skips SHAs with an existing Alpha deployment and checks the exact PR again before creating a deployment. The operator configures one producer per repository and keeps deployment secrets out of all PR events.
+Before creating an Alpha deployment, `deploy alpha` checks GitHub for an existing Alpha deployment in the same repository at the same SHA. It skips any previous request, including a failed one. Retry the downstream job to recover. Concurrent requests can race because lookup and creation are separate operations.
 
 Apple archive verification ties the bundle, version and symbols to the build. Retained manifests let operators assign an accepted build after an interruption without building it again. Google Play and Firebase each validate their own app identity and tester audience. The [runtime compatibility record](../docs/behavior-parity.md) maps the contract to tests.
 

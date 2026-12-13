@@ -1,5 +1,5 @@
 import {describe,test,expect} from 'vitest';
-import {candidate,deploy,empty,guard,reconcileAlpha} from '../src/deployment';
+import {candidate,deploy,empty,guard} from '../src/deployment';
 import {Github,env,pull,sha} from './fixtures';
 import {type Json} from '../src/core';
 describe('deployment contract',()=>{
@@ -39,7 +39,6 @@ describe('Alpha deployment history', () => {
         api.request = async (method,path,body) => {
             if (method === 'GET' && path === `repos/org/pilot/deployments?environment=alpha&sha=${pr.head.sha}&per_page=1`)
                 return history.filter(d => d.sha === pr.head.sha && d.environment === 'alpha');
-            if (method === 'GET' && path === 'repos/org/pilot/pulls/7') return pr;
             if (method === 'POST' && path === 'repos/org/pilot/deployments') {
                 const deployment = {id:history.length+1, sha:body!.ref, environment:body!.environment};
                 history.push(deployment);
@@ -71,15 +70,6 @@ describe('Alpha deployment history', () => {
         };
         expect(await deploy(api,alpha,'alpha')).toBeNull();
     });
-    test('a closed PR or changed head after lookup cannot deploy', async () => {
-        for (const change of [{state:'closed'}, {head:{...pull().head,sha:'c'.repeat(40)}}]) {
-            const {api,pr,history} = fixture();
-            const request = api.request;
-            api.request = async (method,path,body) => path.endsWith('/pulls/7') ? {...pr,...change} : request(method,path,body);
-            expect(await deploy(api,alpha,'alpha')).toBeNull();
-            expect(history).toEqual([]);
-        }
-    });
     test('a failed history lookup fails closed', async () => {
         const {api,history} = fixture();
         const request = api.request;
@@ -89,37 +79,5 @@ describe('Alpha deployment history', () => {
         };
         await expect(deploy(api,alpha,'alpha')).rejects.toThrow('history unavailable');
         expect(history).toEqual([]);
-    });
-    const schedule = {...env,CI_PIPELINE_EVENT:'cron',CI_REPO_DEFAULT_BRANCH:'main',CI_COMMIT_REF:'refs/heads/main'};
-    test('only a trusted main schedule can start reconciliation',async()=>{
-        for (const change of [{CI_PIPELINE_EVENT:'pull_request'}, {CI_PIPELINE_EVENT:'pull_request_edited'},
-            {CI_PIPELINE_EVENT:'manual'}, {CI_COMMIT_REF:'refs/pull/7/merge'}, {CI_COMMIT_BRANCH:'feature'},
-            {CI_REPO_DEFAULT_BRANCH:'other'}]) {
-            const {api,history} = fixture();
-            await expect(reconcileAlpha(api,{...schedule,...change})).rejects.toThrow('scheduled main');
-            expect(history).toEqual([]);
-        }
-    });
-    test('stale main schedules and fork-only scans create nothing', async()=>{
-        const {api,pr,history} = fixture();
-        await reconcileAlpha(api,{...schedule,CI_COMMIT_SHA:'old'});
-        pr.head.repo.full_name='fork/pilot';
-        await reconcileAlpha(api,schedule);
-        expect(history).toEqual([]);
-    });
-    test('scans each eligible SHA once, skips forks and missing repositories, ignores prior deployments',async()=>{
-        const {api,pr,history} = fixture();
-        const original = api.request;
-        const other = {...pr,number:11,head:{...pr.head,sha:'b'.repeat(40)}};
-        api.prs = [{...pr,head:{...pr.head,repo:null}}, {...pr,head:{...pr.head,repo:{full_name:'fork/test'}}},
-            pr, {...pr,number:8},other];
-        api.request = async (method,path,body) => {
-            if (path.endsWith('/pulls/11')) return other;
-            if (path.endsWith('sha='+other.head.sha+'&per_page=1')) return history.filter(d=>d.sha===other.head.sha);
-            return original(method,path,body);
-        };
-        await reconcileAlpha(api,schedule);
-        await reconcileAlpha(api,schedule);
-        expect(history.map(d=>d.sha)).toEqual([sha,other.head.sha]);
     });
 });

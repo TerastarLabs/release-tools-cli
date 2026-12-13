@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {type Env,numbered,required} from './core';
 import {appConfig} from './config';
 import {github,apple} from './http';
-import {deploy,reconcileAlpha} from './deployment';
+import {deploy} from './deployment';
 import {type AppleConfig,inspectApple} from './apple';
 import {appleOperation,verifyBuild,marketingVersion} from './native';
 import {type PlayConfig,playUpload} from './play';
@@ -11,7 +11,7 @@ import {type FirebaseConfig,firebaseUpload} from './firebase';
 import {type PoolOptions,poolOptions,acquire,release,runWith,reap,status,duration,DEFAULT_HOLD_MS,DEFAULT_IDLE_MS} from './simulator';
 import metadata from '../package.json';
 export const version=metadata.version;
-const actions:Record<string,string[]>={deploy:['alpha','beta','reconcile-alpha'],apple:['upload','recover','inspect','verify','version'],play:['upload'],firebase:['upload'],sim:['run','acquire','release','status','reap']};
+const actions:Record<string,string[]>={deploy:['alpha','beta'],apple:['upload','recover','inspect','verify','version'],play:['upload'],firebase:['upload'],sim:['run','acquire','release','status','reap']};
 export function parseArgs(args:string[]):{command:string;action:string;config?:string;archive?:string;artifact?:string;project?:string}|null {
     if (args.length===1 && ['--version','-v'].includes(args[0])) {console.log('release-tools '+version);return null;}
     const own=args.includes('--')?args.slice(0,args.indexOf('--')):args;
@@ -46,7 +46,6 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
     const {command,action}=parsed;
     const env={...environment};
     let result:unknown;
-    if (command==='deploy' && action==='reconcile-alpha') return reconcileAlpha(github(env),env);
     if (command==='deploy') result=await deploy(github(env),env,action as 'alpha'|'beta');
     else if (command==='apple' && action==='version') {
         const buildNumber=numbered(env,'CI_PIPELINE_NUMBER',100);
