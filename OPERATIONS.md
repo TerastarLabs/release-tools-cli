@@ -146,3 +146,29 @@ release-tools sim reap --idle 7d        # run daily: shrink the pool
   in a custom set. Pool state and its lock live in
   `~/Library/Application Support/release-tools/simulators` (override with
   `RELEASE_TOOLS_SIM_HOME`). Do not create test simulators with `simctl create`; lease them.
+
+## Deployment comments
+
+Run the producer and all consumers with the same GitHub user token. In addition
+to release permissions, grant Issues write or Pull requests write for PR comments.
+The CLI identifies its comments by authenticated user ID and a hidden marker.
+Reporting is best effort. A warning about comments does not change release success.
+
+- `deploy alpha` and `deploy beta` start the comment after deployment creation.
+  Rows follow the app's `.crow/testflight.yaml`, `.crow/firebase.yaml` and
+  `.crow/google-play.yaml` files.
+- In each deployment workflow run `release-tools deploy building` after installing
+  the CLI, before building. Run `release-tools deploy failed` in a deployment-only
+  failure step, including for builds that fail before upload. Both need only the
+  GitHub credential. Keep the failure step independent of app dependencies.
+- The normal upload commands report upload, processing and service confirmation.
+  Firebase links open the tester release for users with access. TestFlight links
+  open App Store Connect. A committed Play release can still await store review.
+- Crow supplies `CI_PIPELINE_FORGE_URL` (the GitHub deployment API URL), the
+  deployment target, commit SHA, pipeline URL and workflow number. Alpha uses the
+  deployment payload's `pr_number` and checks the current labelled PR head.
+  Beta requires an exact merge commit on main. An unassociated push gets no comment.
+- Each time is UTC with elapsed time from the GitHub deployment request.
+  Rerun failures in Crow. Cancellation, runner loss, permission errors or a
+  missing CLI can leave the last reported state visible. Follow the workflow link
+  to verify it. Manual recovery does not rewrite the original pipeline's result.

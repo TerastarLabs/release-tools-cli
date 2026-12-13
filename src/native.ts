@@ -1,3 +1,4 @@
+import {report} from './progress';
 import {readFile,writeFile,readdir,lstat,rm,statfs} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -77,6 +78,7 @@ async function uploadArchive(archive: string, config: AppleConfig, env: Env, api
         await exec(['xcodebuild','-exportArchive','-archivePath',archive,'-exportOptionsPlist',exportPlist,'-exportPath',join(directory,'export'),
             '-allowProvisioningUpdates','-authenticationKeyPath',key,'-authenticationKeyID',required(env,'ASC_KEY_ID'),
             '-authenticationKeyIssuerID',required(env,'ASC_ISSUER_ID')],{env:childEnv});
+        await report(env,'processing',{buildNumber:env.BUILD_NUMBER});
         return distributeApple(api,gh,config,env);
     });
 }

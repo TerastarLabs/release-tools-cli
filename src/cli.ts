@@ -1,3 +1,4 @@
+import {report} from './progress';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {type Env,numbered,required} from './core';
@@ -11,7 +12,7 @@ import {type FirebaseConfig,firebaseUpload} from './firebase';
 import {type PoolOptions,poolOptions,acquire,release,runWith,reap,status,duration,DEFAULT_HOLD_MS,DEFAULT_IDLE_MS} from './simulator';
 import metadata from '../package.json';
 export const version=metadata.version;
-const actions:Record<string,string[]>={deploy:['alpha','beta'],apple:['upload','recover','inspect','verify','version'],play:['upload'],firebase:['upload'],sim:['run','acquire','release','status','reap']};
+const actions:Record<string,string[]>={deploy:['alpha','beta','building','failed'],apple:['upload','recover','inspect','verify','version'],play:['upload'],firebase:['upload'],sim:['run','acquire','release','status','reap']};
 export function parseArgs(args:string[]):{command:string;action:string;config?:string;archive?:string;artifact?:string;project?:string}|null {
     if (args.length===1 && ['--version','-v'].includes(args[0])) {console.log('release-tools '+version);return null;}
     const own=args.includes('--')?args.slice(0,args.indexOf('--')):args;
@@ -45,7 +46,9 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
     if (parsed.command==='sim') {const code=await simCommand(parsed.action,args.slice(2),environment);if (code) process.exitCode=code;return;}
     const {command,action}=parsed;
     const env={...environment};
-    let result:unknown;
+    if (command==='deploy' && (action==='building' || action==='failed')) return report(env,action);
+    if (action==='upload') await report(env,'uploading');
+    let result;
     if (command==='deploy') result=await deploy(github(env),env,action as 'alpha'|'beta');
     else if (command==='apple' && action==='version') {
         const buildNumber=numbered(env,'CI_PIPELINE_NUMBER',100);
@@ -62,6 +65,18 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
             await appleOperation(action as 'upload'|'recover',config,env,apple(env),github(env),parsed.archive);}
     } else {
         result=command==='play' ? await playUpload(await appConfig<PlayConfig>('play'),env,github(env),parsed.artifact!) : await firebaseUpload(await appConfig<FirebaseConfig>('firebase'),env,github(env),parsed.artifact!);
+    }
+    if (command==='deploy' && result) await report(env,'queued',result);
+    if (action==='upload') {
+        if (!result) await report(env,'skipped');
+        else if (command==='apple') await report(env,'ready',{
+            buildNumber:result.buildNumber,testingUri:'https://appstoreconnect.apple.com/apps/'+result.appId+'/testflight'
+        });
+        else if (command==='firebase') await report(env,'distributed',result);
+        else if (result.releaseStatus==='draft') await report(env,'draft',result);
+        else await report(env,'submitted',{
+            versionCode:result.versionCode,testingUri:'https://play.google.com/apps/testing/'+result.package
+        });
     }
     if (result) console.log(JSON.stringify(result));
 }
