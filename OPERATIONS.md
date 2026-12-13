@@ -9,7 +9,7 @@ adopts a new release. There are no per-app release downloader scripts.
 ## Commands
 
 ```sh
-release-tools deploy alpha
+release-tools deploy reconcile-alpha
 release-tools deploy beta
 release-tools apple version --project App.xcodeproj
 release-tools apple verify --archive build/App.xcarchive
@@ -50,8 +50,22 @@ testing and is rejected.
 Google Play and Firebase use their official typed Google API clients. Apple uses
 App Store Connect REST endpoints with ES256 JWT authentication.
 
-`deploy alpha` selects the exact current head of an open same-repository PR
-carrying the exact `alpha` label. `deploy beta` selects current main on a push
+Run `deploy reconcile-alpha` from a single Crow cron named `alpha` on `main`
+every five minutes. The workflow uses the trusted main checkout. It never runs
+a candidate PR's code. Limit deployment secrets in Crow itself to the required
+non-PR events. Remove both `pull_request` and `pull_request_edited` access before
+enabling the schedule. A workflow condition alone cannot protect a secret
+when the PR can edit the workflow.
+
+The command checks the live main SHA, lists open PRs with the exact `alpha`
+label and skips missing or foreign head repositories. It checks GitHub's
+Alpha history for each SHA and rechecks the PR before requesting deployment.
+Any previous Alpha request counts, including a failed one. Retry its downstream
+job to recover. The older single-candidate `deploy alpha` uses the same history
+check. Never give it credentials in a PR job. Run only one producer per repository
+because GitHub's history read and deployment creation are separate requests.
+
+`deploy beta` selects current main on a push
 only when no open PR carries `alpha`, including drafts and forks. Removing the
 last label does not release Beta until another main push. Upload workflows
 consume `deployment` events for environments `alpha` and `beta`; configure the
