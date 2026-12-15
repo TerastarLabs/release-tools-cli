@@ -22,3 +22,11 @@ Deployment comment diagnostics distinguish an ineligible update from a failed
 request. They use fixed operation names, status codes and narrowly validated
 GitHub request IDs and permission names. Raw errors, request URLs, response
 bodies and credentials stay out of the log.
+
+## Release selection
+
+The public GitHub release is the trust boundary. Each workflow reads one
+`release-tools.sha256` from the latest published release or from a committed
+rollback pin. Its filename selects an exact stable tag even if another release
+appears during installation. The digest detects mismatched bytes. It does
+not protect against compromise of the publisher itself.
