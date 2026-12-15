@@ -33,9 +33,10 @@ npm ci --no-audit --no-fund
 npm pkg set "version=$version"
 npm run pack:check
 mv artifacts/release-tools.tgz "artifacts/$asset"
+(cd artifacts && sha256sum "$asset" >release-tools.sha256)
 
 if [[ -z "$release" ]]; then
   gh release create "$tag" --verify-tag --draft --generate-notes --title "Release Tools CLI $version"
 fi
-gh release upload "$tag" "artifacts/$asset" --clobber
+gh release upload "$tag" "artifacts/$asset" artifacts/release-tools.sha256 --clobber
 gh release edit "$tag" --draft=false

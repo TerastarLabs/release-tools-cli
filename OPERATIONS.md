@@ -1,10 +1,18 @@
 # Release operator guide
 
-For CI, each app keeps a standard `tools/release/package.json` and `package-lock.json` with
-the package URL and resolved integrity hash. Install with
-`npm ci --prefix tools/release`, then invoke
-`tools/release/node_modules/.bin/release-tools`. Updating those manifests and locks
-adopts a new release. There are no per-app release downloader scripts.
+Copy [the installer](scripts/install-release.sh) to `tools/release/install.sh`.
+Run `bash tools/release/install.sh` before credentials are loaded, then use
+`tools/release/node_modules/.bin/release-tools` throughout the workflow.
+The installer needs Bash, curl, shasum, Node and npm. It downloads the latest
+published checksum once, fetches the named versioned tarball, checks SHA-256
+and installs offline with lifecycle scripts disabled. Logs show the version.
+An unavailable or invalid release stops the build.
+
+To roll back, commit the chosen release's `release-tools.sha256` under
+`tools/release/`. For a release predating that asset, use the SHA-256 digest
+from GitHub's release page followed by two spaces and the versioned filename.
+Delete the file to resume tracking the latest release. A pin never falls back
+to latest.
 
 ## Commands
 
@@ -104,8 +112,8 @@ aliases before adopting this version. Store uploads remain independent.
 Each main commit that passes both Crow push checks (Linux and macOS) gets a
 GitHub release. The publisher takes the next patch after the highest stable
 version tag, stamps the package in its build checkout, and smoke-tests the exact
-archive it uploads. The repository keeps a development version. App repositories
-pin the published tarball and its integrity in their lockfiles.
+archive it uploads. The repository keeps a development version. The publisher uploads
+the versioned tarball and its `release-tools.sha256` together before publishing.
 
 To retry an interrupted publication, rerun the GitHub Actions release job or
 dispatch it with the main commit SHA. A retry reuses that commit’s tag.
