@@ -17,3 +17,8 @@ Concurrent writers reread, merge and verify their updates with bounded retries.
 GitHub comment edits have no transaction across workflows, so convergence is best effort.
 Only a writer that created a duplicate can remove its own duplicate after merging.
 Reporting errors never change the distribution result. There is no polling service.
+
+Deployment comment diagnostics distinguish an ineligible update from a failed
+request. They use fixed operation names, status codes and narrowly validated
+GitHub request IDs and permission names. Raw errors, request URLs, response
+bodies and credentials stay out of the log.
