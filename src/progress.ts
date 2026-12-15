@@ -1,6 +1,7 @@
 import {existsSync} from 'node:fs';
 import {type Env, type Json, sleep} from './core';
-import {type Api, RestApi} from './http';
+import {type Api} from './http';
+import {commentClient, CommentError} from './comment-diagnostics';
 
 const platforms = {testflight:'TestFlight', firebase:'Firebase', 'google-play':'Google Play'};
 type Platform = keyof typeof platforms;
@@ -42,6 +43,11 @@ function read(body:string):Snapshot {
             build:build(r.build),link:link(key,r.link)};
     }
     return {deployment:data.deployment, rows};
+}
+
+function readSnapshot(body:string):Snapshot {
+    try {return read(body);}
+    catch {throw new CommentError('existing comment has an invalid delivery snapshot');}
 }
 
 function render(repo:string, deployment:Json, snapshot:Snapshot):string {
@@ -106,29 +112,29 @@ function merge(target:Snapshot, incoming:Snapshot) {
     }
 }
 
-export async function update(gh:Api,env:Env,phase:Phase|'queued',result:Json={},pause=sleep):Promise<void> {
+export async function update(gh:Api,env:Env,phase:Phase|'queued',result:Json={},pause=sleep):Promise<string|undefined> {
     const repo=env.CI_REPO ?? '', sha=env.CI_COMMIT_SHA ?? '';
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[a-f0-9]{40}$/.test(sha)) return;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[a-f0-9]{40}$/.test(sha)) return 'invalid repository or commit';
     const prefix='repos/'+repo+'/';
     const id=phase==='queued' ? result.id : Number(env.CI_PIPELINE_FORGE_URL?.split('/').pop());
     if (!positive(id) || (phase!=='queued' &&
-        env.CI_PIPELINE_FORGE_URL!=='https://api.github.com/'+prefix+'deployments/'+id)) return;
+        env.CI_PIPELINE_FORGE_URL!=='https://api.github.com/'+prefix+'deployments/'+id)) return 'invalid deployment ID or URL';
     const d=await gh.request('GET',prefix+'deployments/'+id);
-    if (d.id!==id || d.sha!==sha || (phase!=='queued' && d.environment!==env.CI_PIPELINE_DEPLOY_TARGET)) return;
+    if (d.id!==id || d.sha!==sha || (phase!=='queued' && d.environment!==env.CI_PIPELINE_DEPLOY_TARGET)) return 'deployment does not match this commit or channel';
     const pr=await source(gh,repo,d);
-    if (!positive(pr)) return;
+    if (!positive(pr)) return 'no eligible source PR for this deployment';
     const desired:Snapshot={deployment:id,rows:{}};
     if (phase!=='queued') {
         const key=env.CI_WORKFLOW_NAME as Platform;
         const run=Number(env.CI_PIPELINE_NUMBER), workflow=Number(env.CI_WORKFLOW_NUMBER), url=env.CI_PIPELINE_URL ?? '';
         if (!Object.hasOwn(platforms,key) || !positive(run) || !positive(workflow) ||
-            !pipeline.test(url) || !url.endsWith('/'+run)) return;
+            !pipeline.test(url) || !url.endsWith('/'+run)) return 'invalid Crow workflow or pipeline metadata';
         desired.rows[key]={run,workflow,url,phase,at:Date.now(),
             build:build(result.buildNumber ?? result.buildVersion ?? result.versionCode),
             link:link(key,result.testingUri)};
     }
     const owner=(await gh.request('GET','user')).id;
-    if (!positive(owner)) return;
+    if (!positive(owner)) return 'GitHub returned no authenticated user ID';
     const path=prefix+'issues/'+pr+'/comments';
     // Independent Crow workflows can finish together. Merge each fresh read and
     // verify our write before leaving, including on a simultaneous first post.
@@ -136,8 +142,8 @@ export async function update(gh:Api,env:Env,phase:Phase|'queued',result:Json={},
     for (let attempt=0;attempt<5;attempt++) {
         const matches=await comments(gh,path,owner);
         for (const c of matches) {
-            const saved=read(c.body);
-            if (saved.deployment>id) return;
+            const saved=readSnapshot(c.body);
+            if (saved.deployment>id) return 'newer deployment already reported';
             merge(desired,saved);
         }
         const body=render(repo,d,desired);
@@ -146,12 +152,12 @@ export async function update(gh:Api,env:Env,phase:Phase|'queued',result:Json={},
                 if (!created || extra.id!==created) continue;
                 const address=prefix+'issues/comments/'+extra.id;
                 const current=await gh.request('GET',address);
-                if (current.user.id===owner && current.body===extra.body && read(extra.body).deployment===id)
+                if (current.user.id===owner && current.body===extra.body && readSnapshot(extra.body).deployment===id)
                     await gh.request('DELETE',address);
             }
             return;
         }
-        if (await source(gh,repo,d)!==pr) return;
+        if (await source(gh,repo,d)!==pr) return 'source PR changed before write';
         if (!matches.length) {
             if (attempt) continue;
             created=(await gh.request('POST',path,{body})).id;
@@ -163,17 +169,24 @@ export async function update(gh:Api,env:Env,phase:Phase|'queued',result:Json={},
         }
         await pause(350+Math.random()*350);
     }
-    throw new Error('Concurrent update');
+    throw new CommentError('could not verify the comment after five attempts');
 }
 
 // Delivery is authoritative. A comment permission or network failure must never
 // retry an upload, expose credentials or mask the original command's exit code.
 export async function report(env:Env,phase:Phase|'queued',result?:Json):Promise<void> {
-    if (!env.CI_PIPELINE_URL || !env.GH_TOKEN || (phase!=='queued' && env.CI_PIPELINE_EVENT!=='deployment')) return;
-    const deadline=AbortSignal.timeout(12_000);
-    const api=new RestApi('https://api.github.com/',()=>env.GH_TOKEN!,
-        (url,init)=>fetch(url,{...init,signal:deadline}),
-        ms=>sleep(ms).then(()=>deadline.throwIfAborted()));
-    try {await update(api,env,phase,result);}
-    catch {console.warn('Could not update deployment comment. Check GitHub comment permissions and connectivity.');}
+    if (!env.CI_PIPELINE_URL || (phase!=='queued' && env.CI_PIPELINE_EVENT!=='deployment')) return;
+    const label='Deployment comment ('+phase+')';
+    if (!env.GH_TOKEN) {
+        console.warn(label+' skipped — missing GH_TOKEN');
+        return;
+    }
+    try {
+        const skipped=await update(commentClient(env.GH_TOKEN),env,phase,result);
+        if (skipped) console.warn(label+' skipped — '+skipped);
+    }
+    catch (error) {
+        const detail=error instanceof CommentError ? error.message : 'unexpected deployment or comment data';
+        console.warn(label+' — '+detail);
+    }
 }

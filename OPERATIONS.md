@@ -153,6 +153,14 @@ Run the producer and all consumers with the same GitHub user token. In addition
 to release permissions, grant Issues write or Pull requests write for PR comments.
 The CLI identifies its comments by authenticated user ID and a hidden marker.
 Reporting is best effort. A warning about comments does not change release success.
+Look for `Deployment comment` on stderr in the producer or upload step. A skipped
+update explains which input or eligibility check stopped it. A failed request
+names the phase and GitHub operation, for example `(building) — POST new PR comment
+failed — HTTP 403`. Check the specific operation before changing permissions.
+When available, the log includes GitHub's request ID and accepted repository
+permissions. Those describe what the endpoint accepts, not the token's grants.
+A rate limit, timeout or unsuccessful verification can leave the comment stale.
+Do not rerun a successful upload just to refresh a comment.
 
 - `deploy alpha` and `deploy beta` start the comment after deployment creation.
   Rows follow the app's `.crow/testflight.yaml`, `.crow/firebase.yaml` and

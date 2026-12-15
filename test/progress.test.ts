@@ -112,3 +112,46 @@ test('missing comment permissions cannot fail an upload or expose an error body'
         expect(JSON.stringify(warn.mock.calls)).not.toContain('secret');
     } finally {vi.unstubAllGlobals();warn.mockRestore();}
 });
+
+test.each([
+    ['GET','user',401,'GET authenticated user','token validity'],
+    ['GET','comments?',404,'GET PR comments','repository access'],
+    ['POST','comments',403,'POST new PR comment','token permissions'],
+    ['PATCH','comments/101',422,'PATCH existing comment','validation failed'],
+    ['POST','comments',429,'POST new PR comment','rate limited']
+] as const)('reports %s %s HTTP %i without printing sensitive data',async (verb,route,status,operation,hint)=>{
+    const {gh}=fixture();
+    if (verb==='PATCH') await update(gh,job,'building',{},instant);
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    vi.stubGlobal('fetch',async (url:string,init:RequestInit)=>{
+        const path=url.slice('https://api.github.com/'.length);
+        if(init.method===verb && path.includes(route)) {
+            return new Response('secret response',{status,headers:{
+                'x-github-request-id':'A123:123:ABC:456:6789',
+                'x-accepted-github-permissions':'issues=write;pull_requests=write;secret',
+                'x-private':'secret header'
+            }});
+        }
+        return Response.json(await gh.request(init.method!,path));
+    });
+    try {
+        await report({...job,GH_TOKEN:'secret token'},'ready');
+        expect(warn).toHaveBeenCalledOnce();
+        const message=String(warn.mock.calls[0][0]);
+        for(const word of ['ready',operation,'HTTP '+status,'A123:123:ABC:456:6789',hint,'issues=write','pull_requests=write'])
+            expect(message).toContain(word);
+        expect(message).not.toMatch(/secret|org\/pilot|Bearer/);
+    } finally {vi.unstubAllGlobals();warn.mockRestore();}
+});
+
+test('explains skipped updates and distinguishes bad data from permission errors',async()=>{
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    vi.stubGlobal('fetch',async()=>new Response('not-json secret'));
+    try {
+        await report({...job,GH_TOKEN:'secret',CI_PIPELINE_FORGE_URL:'secret'},'failed');
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('skipped — invalid deployment ID or URL'));
+        await report({...job,GH_TOKEN:'secret'},'building');
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('GET deployment failed — invalid GitHub JSON'));
+        expect(JSON.stringify(warn.mock.calls)).not.toContain('secret');
+    } finally {vi.unstubAllGlobals();warn.mockRestore();}
+});
