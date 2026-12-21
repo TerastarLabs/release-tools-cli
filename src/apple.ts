@@ -4,6 +4,11 @@ import {guard} from './deployment';
 export interface AppleConfig {
     name: string; bundleId: string; appStoreConnectAppId?: string;
 }
+export interface AppleBuild {
+    platform: 'iOS' | 'macOS';
+    marketingVersion: string;
+    buildNumber: string;
+}
 export async function appId(api: Api, config: AppleConfig): Promise<string> {
     // Apple may also return other apps whose bundle IDs start with this value.
     const apps = (await api.all('apps?filter[bundleId]='+encodeURIComponent(config.bundleId)))
@@ -45,11 +50,18 @@ export function testingNotes(pull: Json | undefined): string {
     return 'This update includes bug fixes and performance improvements.';
 }
 export async function distributeApple(api: Api, gh: Api, config: AppleConfig, env: Env,
-    pause: (ms: number)=>Promise<unknown> = sleep): Promise<Json> {
-    const [app,group] = await preflight(api,gh,config,env), number=required(env,'BUILD_NUMBER');
+    release: AppleBuild, pause: (ms: number)=>Promise<unknown> = sleep): Promise<Json> {
+    const {buildNumber:number,marketingVersion,platform} = release;
+    if (!['iOS','macOS'].includes(platform) || !marketingVersion || !number)
+        throw new Error('Incomplete Apple build identity');
+    const [app,group] = await preflight(api,gh,config,env);
+    // A previous version or another platform can already have this build number.
+    const query = `builds?filter[app]=${app}&filter[version]=${encodeURIComponent(number)}`
+        + `&filter[preReleaseVersion.version]=${encodeURIComponent(marketingVersion)}`
+        + `&filter[preReleaseVersion.platform]=${platform==='macOS'?'MAC_OS':'IOS'}`;
     let build: Json | undefined;
     for (let attempt=0;attempt<80;attempt++) {
-        const builds = await api.all(`builds?filter[app]=${app}&filter[version]=${number}`);
+        const builds = await api.all(query);
         if (builds.length>1) throw new Error('Build number is ambiguous');
         if (builds.length) {
             const item = builds[0], state=item.attributes.processingState;

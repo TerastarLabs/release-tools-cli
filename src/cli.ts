@@ -1,7 +1,7 @@
 import {report} from './progress';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {type Env,numbered,required} from './core';
+import {type Env,type Json,pipelineNumber,required} from './core';
 import {appConfig} from './config';
 import {github,apple} from './http';
 import {deploy} from './deployment';
@@ -48,16 +48,16 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
     const env={...environment};
     if (command==='deploy' && (action==='building' || action==='failed')) return report(env,action);
     if (action==='upload') await report(env,'uploading');
-    let result;
+    let result: Json | null;
     if (command==='deploy') result=await deploy(github(env),env,action as 'alpha'|'beta');
     else if (command==='apple' && action==='version') {
-        const buildNumber=numbered(env,'CI_PIPELINE_NUMBER',100);
+        const buildNumber=pipelineNumber(env);
         const project=await readFile(join(parsed.project!,'project.pbxproj'),'utf8');
         result={buildNumber,marketingVersion:marketingVersion(project,buildNumber)};
     } else if (command==='apple') {
         const config=await appConfig<AppleConfig>('apple',parsed.config);
         if (action==='verify') {
-            env.BUILD_NUMBER=numbered(env,'CI_PIPELINE_NUMBER',100);
+            env.BUILD_NUMBER=pipelineNumber(env);
             required(env,'MARKETING_VERSION');
             result=await verifyBuild(config,parsed.archive!,required(env,'CI_COMMIT_SHA'),env);
         }

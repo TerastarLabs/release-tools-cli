@@ -31,20 +31,26 @@ try {
     for (const channel of ['play','firebase']) {
         assert.throws(() => run(cli,[channel,'upload']), /Missing --artifact/);
     }
+    const project = join(root, 'Pilot.xcodeproj');
+    await mkdir(project);
+    await writeFile(join(project,'project.pbxproj'),'MARKETING_VERSION = 1.0;');
+    const version = JSON.parse(run(cli,['apple','version','--project',project],{CI_PIPELINE_NUMBER:'101'}));
+    assert.deepEqual(version,{buildNumber:'101',marketingVersion:'1.1.1'});
     const fixture = join(root, 'Pilot.xcarchive');
     const app = join(fixture,'Products','Applications','Pilot.app');
     const symbols = join(fixture,'dSYMs','Pilot.app.dSYM');
     const bin = join(root,'bin');
     for (const directory of [app,symbols,bin]) await mkdir(directory,{recursive:true});
     await writeFile(join(root,'app.yaml'),'appStore: {name: Pilot, bundle: net.example.pilot, appId: "123"}\n');
-    await writeFile(join(app,'Info.plist'), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>net.example.pilot</string><key>CFBundleExecutable</key><string>Pilot</string><key>CFBundleVersion</key><string>101</string><key>CFBundleShortVersionString</key><string>1.0</string></dict></plist>');
+    await writeFile(join(app,'Info.plist'), '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>net.example.pilot</string><key>CFBundleExecutable</key><string>Pilot</string><key>CFBundleVersion</key><string>101</string><key>CFBundleShortVersionString</key><string>1.1.1</string></dict></plist>');
     await writeFile(join(bin,'git'),'#!/bin/sh\necho aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n',{mode:0o755});
     await writeFile(join(bin,'dwarfdump'),'#!/bin/sh\necho "UUID: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE (arm64)"\n',{mode:0o755});
     const sha = 'a'.repeat(40);
     const manifest = JSON.parse(run(cli,['apple','verify','--archive',fixture], {
-        PATH: bin+':'+env.PATH, CI_REPO:'org/pilot', CI_PIPELINE_NUMBER:'1', CI_COMMIT_SHA:sha, MARKETING_VERSION:'1.0',
+        PATH: bin+':'+env.PATH, CI_REPO:'org/pilot', CI_PIPELINE_NUMBER:'101', CI_COMMIT_SHA:sha, MARKETING_VERSION:version.marketingVersion,
     }));
     assert.equal(manifest.commit, sha);
+    assert.equal(manifest.buildNumber, version.buildNumber);
     console.log('Verified offline npm ci, CLI version, upload arguments and supplied Apple archive.');
 } finally {
     await rm(root,{recursive:true,force:true});
