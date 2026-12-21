@@ -51,7 +51,7 @@ export async function withPrivateDir<T>(fn: (directory: string) => Promise<T>): 
     privateDirectories.add(directory);
     try {return await fn(directory);} finally {await rm(directory, {recursive: true, force: true});privateDirectories.delete(directory);}
 }
-export async function checkArtifact(path: string, extension: '.apk' | '.aab'): Promise<void> {
+export async function checkArtifact(path: string, extension: '.apk' | '.aab' | '.pkg'): Promise<void> {
     const info = await stat(path);
     if (!info.isFile() || !info.size || extname(path).toLowerCase() !== extension)
         throw new Error(`Expected a nonempty ${extension} file: ${path}`);
