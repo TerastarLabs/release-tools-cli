@@ -10,8 +10,10 @@ export interface AppleBuild {
     buildNumber: string;
 }
 export async function appId(api: Api, config: AppleConfig): Promise<string> {
-    const apps = await api.all('apps?filter[bundleId]='+config.bundleId);
-    if (apps.length!==1) throw new Error('Expected exactly one existing Apple app record');
+    // Apple may also return other apps whose bundle IDs start with this value.
+    const apps = (await api.all('apps?filter[bundleId]='+encodeURIComponent(config.bundleId)))
+        .filter(app=>app.attributes?.bundleId===config.bundleId);
+    if (apps.length!==1 || !apps[0].id) throw new Error('Expected exactly one Apple app with the configured bundle ID');
     const id = String(apps[0].id);
     if (config.appStoreConnectAppId && id!==config.appStoreConnectAppId) throw new Error('Configured Apple app ID differs from live identity');
     return id;

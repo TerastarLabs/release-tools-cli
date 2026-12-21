@@ -23,7 +23,7 @@ export class Apple implements Api {
     buildQueries:string[]=[];
     assigned=false; externalAssigned=false; ready=true; automatic=false; internal=true; app='123'; processing='VALID';
     async all(path:string):Promise<any[]> {
-        if (path.startsWith('apps?')) return [{id:this.app}];
+        if (path.startsWith('apps?')) return [{id:this.app,attributes:{bundleId:config.bundleId}}];
         if (path.endsWith('/betaGroups')) return [{id:'g',attributes:{name:'Beta',isInternalGroup:this.internal,hasAccessToAllBuilds:this.automatic}},
             {id:'external',attributes:{name:'Testers',isInternalGroup:false}}];
         if (path.startsWith('builds?')) {

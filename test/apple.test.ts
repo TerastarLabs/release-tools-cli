@@ -24,6 +24,25 @@ describe('Apple API and distribution',()=>{
         api.all=async()=>[group];
         expect(await groupId(api,'123',env,true)).toBe('external');
     });
+    test('inspection and preflight use the exact bundle among prefix matches',async()=>{
+        const api=new Apple(), other=api.all.bind(api);
+        const app=(id:string,suffix:string)=>({id,attributes:{bundleId:config.bundleId+suffix}});
+        api.all=async path=>path.startsWith('apps?')
+            ? [app('456','.demo'),app('123',''),app('789','.mac')] : other(path);
+        expect((await inspectApple(api,config)).appId).toBe('123');
+        expect(await preflight(api,new Github(),config,env)).toEqual(['123','g']);
+        expect(api.writes).toEqual([]);
+    });
+    test('partial, missing and duplicate identities cannot select an app',async()=>{
+        const api=new Apple(),exact={id:'123',attributes:{bundleId:config.bundleId}};
+        for (const apps of [[],[{id:'123'}],[{attributes:exact.attributes}],
+                            [{id:'123',attributes:{bundleId:config.bundleId+'.demo'}}],
+                            [exact,{...exact,id:'456'}]]) {
+            api.all=async()=>apps;
+            await expect(appId(api,config)).rejects.toThrow('exactly one');
+        }
+        expect(api.writes).toEqual([]);
+    });
     test('wrong live app identity is rejected',async()=>{const api=new Apple();api.app='999';await expect(appId(api,config)).rejects.toThrow('identity');});
     test('external group cannot masquerade as internal',async()=>{const api=new Apple();api.internal=false;await expect(groupId(api,'123',env)).rejects.toThrow('group type');});
     test('automatic distribution is rejected',async()=>{const api=new Apple();api.automatic=true;await expect(groupId(api,'123',env)).rejects.toThrow('automatic');});
