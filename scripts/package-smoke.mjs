@@ -51,7 +51,22 @@ try {
     }));
     assert.equal(manifest.commit, sha);
     assert.equal(manifest.buildNumber, version.buildNumber);
-    console.log('Verified offline npm ci, CLI version, upload arguments and supplied Apple archive.');
+    const pkg = join(root,'Pilot.pkg');
+    await writeFile(pkg,'installer fixture');
+    await writeFile(join(bin,'pkgutil'),`#!/bin/sh
+set -eu
+if [ "$1" = "--check-signature" ]; then echo "Fixture signature"; exit 0; fi
+test "$1" = "--expand-full"
+mkdir -p "$3/Payload/Pilot.app/Contents"
+cp Pilot.xcarchive/Products/Applications/Pilot.app/Info.plist "$3/Payload/Pilot.app/Contents/"
+`,{mode:0o755});
+    await writeFile(join(bin,'codesign'),'#!/bin/sh\ntest "$1" = "--verify"\n',{mode:0o755});
+    const installer = JSON.parse(run(cli,['apple','verify','--package',pkg], {
+        PATH: bin+':'+env.PATH, CI_REPO:'org/pilot', CI_PIPELINE_NUMBER:'101', CI_COMMIT_SHA:sha, MARKETING_VERSION:version.marketingVersion,
+    }));
+    assert.equal(installer.platform,'macOS');
+    assert.equal(installer.buildNumber,version.buildNumber);
+    console.log('Verified offline npm ci, CLI version, upload arguments and both Apple artifact formats.');
 } finally {
     await rm(root,{recursive:true,force:true});
 }

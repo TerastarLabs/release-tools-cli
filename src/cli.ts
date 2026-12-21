@@ -6,23 +6,23 @@ import {appConfig} from './config';
 import {github,apple} from './http';
 import {deploy} from './deployment';
 import {type AppleConfig,inspectApple} from './apple';
-import {appleOperation,verifyBuild,marketingVersion} from './native';
+import {appleOperation,verifyBuild,verifyPackage,marketingVersion} from './native';
 import {type PlayConfig,playUpload} from './play';
 import {type FirebaseConfig,firebaseUpload} from './firebase';
 import {type PoolOptions,poolOptions,acquire,release,runWith,reap,status,duration,DEFAULT_HOLD_MS,DEFAULT_IDLE_MS} from './simulator';
 import metadata from '../package.json';
 export const version=metadata.version;
 const actions:Record<string,string[]>={deploy:['alpha','beta','building','failed'],apple:['upload','recover','inspect','verify','version'],play:['upload'],firebase:['upload'],sim:['run','acquire','release','status','reap']};
-export function parseArgs(args:string[]):{command:string;action:string;config?:string;archive?:string;artifact?:string;project?:string}|null {
+export function parseArgs(args:string[]):{command:string;action:string;config?:string;archive?:string;pkg?:string;artifact?:string;project?:string}|null {
     if (args.length===1 && ['--version','-v'].includes(args[0])) {console.log('release-tools '+version);return null;}
     const own=args.includes('--')?args.slice(0,args.indexOf('--')):args;
     if (!args.length || own.includes('--help') || own.includes('-h')) {
-        console.log('release-tools '+version+'\n'+Object.entries(actions).map(([key,value])=>`  ${key} ${value.join('|')}`).join('\n')+'\n  firebase upload --artifact <signed.apk>\n  play upload --artifact <signed.aab>\n  apple version --project <project.xcodeproj>\n  apple verify|upload --archive <archive.xcarchive> [--config <path>]\n'+SIM_HELP);return null;
+        console.log('release-tools '+version+'\n'+Object.entries(actions).map(([key,value])=>`  ${key} ${value.join('|')}`).join('\n')+'\n  firebase upload --artifact <signed.apk>\n  play upload --artifact <signed.aab>\n  apple version --project <project.xcodeproj>\n  apple verify|upload (--archive <archive.xcarchive> | --package <signed.pkg>) [--config <path>]\n'+SIM_HELP);return null;
     }
     const [command,action,...rest]=args;
     if (!actions[command]?.includes(action)) throw new Error('Unknown command; use release-tools --help');
     if (command==='sim') return {command,action};
-    const options: {config?:string;archive?:string;artifact?:string;project?:string} = {};
+    const options: {config?:string;archive?:string;pkg?:string;artifact?:string;project?:string} = {};
     while (rest.length) {
         const flag = rest.shift(), value = rest.shift();
         if (!value || value.startsWith('--')) throw new Error('Incomplete arguments');
@@ -33,11 +33,13 @@ export function parseArgs(args:string[]):{command:string;action:string;config?:s
         if (command !== 'apple') throw new Error('Unexpected option: '+flag);
         if (flag === '--config' && action !== 'version' && !options.config) options.config = value;
         else if (flag === '--archive' && ['upload','verify'].includes(action) && !options.archive) options.archive = value;
+        else if (flag === '--package' && ['upload','verify'].includes(action) && !options.pkg) options.pkg = value;
         else if (flag === '--project' && action === 'version' && !options.project) options.project = value;
         else throw new Error('Unknown or duplicate argument: '+flag);
     }
     if ((command === 'play' || command === 'firebase') && !options.artifact) throw new Error('Missing --artifact');
-    if (command === 'apple' && ['upload','verify'].includes(action) && !options.archive) throw new Error('Missing --archive');
+    if (command === 'apple' && ['upload','verify'].includes(action) && Boolean(options.archive)===Boolean(options.pkg))
+        throw new Error('Choose exactly one of --archive or --package');
     if (action === 'version' && !options.project) throw new Error('Missing --project');
     return {command,action,...options};
 }
@@ -59,10 +61,11 @@ export async function main(args=process.argv.slice(2),environment:Env=process.en
         if (action==='verify') {
             env.BUILD_NUMBER=pipelineNumber(env);
             required(env,'MARKETING_VERSION');
-            result=await verifyBuild(config,parsed.archive!,required(env,'CI_COMMIT_SHA'),env);
+            const sha=required(env,'CI_COMMIT_SHA');
+            result=parsed.pkg ? await verifyPackage(config,parsed.pkg,sha,env) : await verifyBuild(config,parsed.archive!,sha,env);
         }
         else {result=action==='inspect' ? await inspectApple(apple(env),config) :
-            await appleOperation(action as 'upload'|'recover',config,env,apple(env),github(env),parsed.archive);}
+            await appleOperation(action as 'upload'|'recover',config,env,apple(env),github(env),parsed.pkg ? {pkg:parsed.pkg} : parsed.archive);}
     } else {
         result=command==='play' ? await playUpload(await appConfig<PlayConfig>('play'),env,github(env),parsed.artifact!) : await firebaseUpload(await appConfig<FirebaseConfig>('firebase'),env,github(env),parsed.artifact!);
     }

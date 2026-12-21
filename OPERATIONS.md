@@ -22,6 +22,8 @@ release-tools deploy beta
 release-tools apple version --project App.xcodeproj
 release-tools apple verify --archive build/App.xcarchive
 release-tools apple upload --archive build/App.xcarchive
+release-tools apple verify --package build/App.pkg
+release-tools apple upload --package build/App.pkg
 release-tools apple recover
 release-tools apple inspect
 release-tools play upload --artifact build/game.aab
@@ -41,6 +43,15 @@ run application tests, and archive the prepared application. The Apple version c
 JSON fields `buildNumber` and `marketingVersion`. Stamp both into the archive and pass
 `MARKETING_VERSION` to verify and upload. Both commands check the archive against the
 pipeline build number, bundle identity and checked-out SHA before accepting it.
+For a signed Mac App Store installer, pass `--package` instead of `--archive`.
+Build and sign in the app repository. Stamp `CI_PIPELINE_NUMBER` into the
+app's `CFBundleVersion` and supply the intended `MARKETING_VERSION` to both
+commands. Verification checks the installer signature, expands the payload
+without installing it, verifies the single outer app's code signature and
+checks its bundle, versions and checkout SHA. Upload validates the installer
+with Xcode's altool and rechecks the release candidate before submitting it.
+Both formats use the same TestFlight groups, progress and recovery.
+
 The `play` section holds closed tracks and approved Google Groups.
 The Firebase uploader reads `firebase.projectId` (Firebase project ID) and
 `firebase.appId` (Firebase App ID for the Android registration). It looks up
@@ -89,7 +100,7 @@ and `testers` group aliases provisioned in the target project.
 ## Versions, provenance, and recovery
 
 Apple's build number is the Crow deployment pipeline number. The version,
-verification and upload commands all use the same positive integer. Marketing
+verification and upload commands all use the same positive integer. Xcode project marketing
 versions use the project major, the number of hundreds and the remainder.
 For example, pipelines 999 and 1000 on major 1 produce `1.9.99 (999)` and
 `1.10.0 (1000)`. Both upload and recovery match the Apple app, platform,
@@ -97,7 +108,7 @@ marketing version and build number. A build number can repeat across platforms
 or overlap a release made under the old numbering scheme.
 
 Archive verification checks SHA, bundle, version, build and UUID-matched symbols.
-The runner retains archives and manifests under
+The runner retains archives or signed installers and their manifests under
 `~/crow-artifacts/apple/<repository>/<build>/<commit>/` (or
 `APPLE_DIAGNOSTICS_ROOT`). Numeric build directories older than 120 days are
 pruned. Insufficient free space stops upload. For `apple recover`, supply the
