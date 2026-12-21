@@ -57,10 +57,11 @@ export async function checkArtifact(path: string, extension: '.apk' | '.aab'): P
         throw new Error(`Expected a nonempty ${extension} file: ${path}`);
 }
 export async function ensureDirectory(path: string): Promise<void> {await mkdir(path, {recursive: true});}
-export function numbered(env: Env, key: string, offset: number): string {
-    const value = required(env, key);
-    if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(Number(value) + offset)) throw new Error(`Invalid ${key}`);
-    return String(Number(value) + offset);
+export function pipelineNumber(env: Env): string {
+    const value = required(env, 'CI_PIPELINE_NUMBER');
+    if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))
+        throw new Error('Invalid CI_PIPELINE_NUMBER');
+    return value;
 }
 
 export function credentialJson(value:string,label:string):Json {
