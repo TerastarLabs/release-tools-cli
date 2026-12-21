@@ -88,17 +88,22 @@ and `testers` group aliases provisioned in the target project.
 
 ## Versions, provenance, and recovery
 
-Apple's build number is the Crow pipeline number plus 100. Marketing versions
-use the Xcode project major and `<major>.<build // 1000>.<build % 1000>`: build
-`1001` on major `1` is `1.1.1 (1001)`. The full build number still identifies
-uploads and tester assignments. Archive verification checks SHA, bundle/build/
-marketing identity, and UUID-matched symbols before export.
+Apple's build number is the Crow deployment pipeline number. The version,
+verification and upload commands all use the same positive integer. Marketing
+versions use the project major, the number of hundreds and the remainder.
+For example, pipelines 999 and 1000 on major 1 produce `1.9.99 (999)` and
+`1.10.0 (1000)`. Both upload and recovery match the Apple app, platform,
+marketing version and build number. A build number can repeat across platforms
+or overlap a release made under the old numbering scheme.
 
-Apple manifests and archives are retained under
-`~/crow-artifacts/apple/<repository>/<build>/` (or `APPLE_DIAGNOSTICS_ROOT`).
-Numeric directories older than 120 days are pruned; insufficient free space
-stops upload. `apple recover` uses `DISTRIBUTE_BUILD` and its retained manifest;
-it never builds or reuploads. Existing uploads keep their original versions.
+Archive verification checks SHA, bundle, version, build and UUID-matched symbols.
+The runner retains archives and manifests under
+`~/crow-artifacts/apple/<repository>/<build>/<commit>/` (or
+`APPLE_DIAGNOSTICS_ROOT`). Numeric build directories older than 120 days are
+pruned. Insufficient free space stops upload. For `apple recover`, supply the
+original Apple build number in `DISTRIBUTE_BUILD`. Recovery also reads previous
+manifests stored directly under `<build>/` and uses their recorded version.
+It never builds or reuploads.
 
 The app stamps its Android version code before signing. Play checks the returned
 version code and bundle digest, source, closed track, and approved audiences.
