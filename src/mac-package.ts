@@ -30,7 +30,7 @@ export async function withPackageApp<T>(file: string, exec: Runner, inspect: (ap
     });
 }
 
-export async function uploadPackage(pkg: string, env: Env, gh: Api, exec: Runner): Promise<void> {
+export async function uploadPackage(pkg: string, appId: string, env: Env, gh: Api, exec: Runner): Promise<void> {
     const id = required(env,'ASC_KEY_ID');
     if (!/^[a-zA-Z0-9]+$/.test(id)) throw new Error('Invalid ASC_KEY_ID');
     const issuer = required(env,'ASC_ISSUER_ID');
@@ -39,7 +39,8 @@ export async function uploadPackage(pkg: string, env: Env, gh: Api, exec: Runner
         await mkdir(keys,{mode:0o700});
         await privateFile(join(keys,`AuthKey_${id}.p8`),required(env,'ASC_PRIVATE_KEY'));
         const options = {cwd,env:{PATH:env.PATH,HOME:env.HOME,TMPDIR:env.TMPDIR,DEVELOPER_DIR:env.DEVELOPER_DIR}};
-        const args = ['--type','macos','--file',resolve(pkg),'--apiKey',id,'--apiIssuer',issuer];
+        // A Mac build can use a shared app record that altool cannot discover by bundle ID alone.
+        const args = ['--type','macos','--file',resolve(pkg),'--apple-id',appId,'--apiKey',id,'--apiIssuer',issuer];
         await exec(['xcrun','altool','--validate-app',...args],options);
         await guard(gh,env);
         await exec(['xcrun','altool','--upload-app',...args],options);

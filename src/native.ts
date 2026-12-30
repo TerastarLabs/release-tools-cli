@@ -128,7 +128,7 @@ export async function appleOperation(action: 'upload'|'recover', config: AppleCo
     env.BUILD_NUMBER=pipelineNumber(env);
     required(env,'MARKETING_VERSION');
     if (typeof source==='string') return uploadArchive(resolve(source),config,env,api,gh,exec);
-    await preflight(api,gh,config,env);
+    const [appId]=await preflight(api,gh,config,env);
     await checkArtifact(source.pkg,'.pkg');
     const destination=await prepareRetention(source.pkg,env);
     // Verify, retain and submit the same bytes, independent of the packaging workspace.
@@ -142,7 +142,7 @@ export async function appleOperation(action: 'upload'|'recover', config: AppleCo
     });
     await writeJson(join(destination,'manifest.json'),manifest);
     console.log('Build manifest and signed installer retained at '+destination);
-    await uploadPackage(pkg,env,gh,exec);
+    await uploadPackage(pkg,appId,env,gh,exec);
     await report(env,'processing',{buildNumber:manifest.buildNumber});
     return distributeApple(api,gh,config,env,manifest);
 }
