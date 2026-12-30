@@ -39,7 +39,7 @@ async function fixture(root: string) {
             expect(opts!.env).not.toHaveProperty('ASC_PRIVATE_KEY');
             expect(opts!.env).not.toHaveProperty('GH_TOKEN');
             expect(args).toEqual(['xcrun','altool',args[2],'--type','macos','--file',join(root,'retained/pilot/801',sha,'installer.pkg'),
-                '--apiKey','ABC123','--apiIssuer','issuer']);
+                '--apple-id',api.app,'--apiKey','ABC123','--apiIssuer','issuer']);
             if (options.change) gh.head='moved';
         }
         return args[0]==='git'?sha:'';
@@ -73,6 +73,19 @@ describe('signed Mac packages',()=>{
         expect(f.calls.filter(args=>args.includes('--upload-app'))).toHaveLength(1);
         expect(f.api.buildQueries).toEqual(Array(2).fill('builds?filter[app]=123&filter[version]=801'
             +'&filter[preReleaseVersion.version]=0.1.801&filter[preReleaseVersion.platform]=MAC_OS'));
+    }));
+    test('uses the resolved Apple ID even when the config has only a bundle ID',()=>withPrivateDir(async root=>{
+        const f=await fixture(root);
+        f.api.app='456';
+        const result=await appleOperation('upload',{name:config.name,bundleId:config.bundleId},f.local,f.api,f.gh,{pkg:f.pkg},f.exec);
+        expect(result).toMatchObject({appId:'456',assigned:true});
+    }));
+    test('stops before packaging when the configured and live Apple IDs differ',()=>withPrivateDir(async root=>{
+        const f=await fixture(root);
+        f.api.app='456';
+        await expect(f.upload()).rejects.toThrow('Configured Apple app ID differs');
+        expect(f.calls).toEqual([]);
+        expect(f.api.writes).toEqual([]);
     }));
     test('verify accepts a flat payload without upload credentials',()=>withPrivateDir(async root=>{
         const f=await fixture(root);f.options.component='';
